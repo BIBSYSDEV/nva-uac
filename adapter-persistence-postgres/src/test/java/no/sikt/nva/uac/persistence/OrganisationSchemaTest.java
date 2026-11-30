@@ -5,6 +5,7 @@ import static no.sikt.nva.uac.persistence.jooq.Tables.UNIT_LABEL;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import no.sikt.nva.uac.shared.LanguageTag;
 import org.jooq.DSLContext;
 import org.jooq.SQLDialect;
 import org.jooq.exception.DataAccessException;
@@ -87,6 +88,13 @@ class OrganisationSchemaTest {
 
     assertThatThrownBy(() -> insertLabel(TOP_UNIT_OF_UIO, malformed, NAME))
         .isInstanceOf(DataAccessException.class);
+  }
+
+  @Test
+  void shouldGiveTheLanguageColumnTheWidthOfTheLongestLanguageTag() {
+    var width = UNIT_LABEL.LANGUAGE.getDataType().length();
+
+    assertThat(width).isEqualTo(LanguageTag.MAX_LENGTH);
   }
 
   @ParameterizedTest
