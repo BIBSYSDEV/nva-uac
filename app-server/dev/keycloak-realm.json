@@ -1,0 +1,21 @@
+{
+  "realm": "nva-uac-local",
+  "enabled": true,
+  "clientScopes": [
+    {
+      "name": "uac/organisation.read",
+      "protocol": "openid-connect",
+      "attributes": { "include.in.token.scope": "true" }
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "local-client",
+      "secret": "local-development-only",
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "serviceAccountsEnabled": true,
+      "defaultClientScopes": ["uac/organisation.read"]
+    }
+  ]
+}
