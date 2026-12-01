@@ -2,6 +2,7 @@ package no.sikt.nva.uac.lambda;
 
 import static io.restassured.RestAssured.given;
 import static no.sikt.nva.uac.testing.MockIssuer.tokenForAnotherClient;
+import static no.sikt.nva.uac.testing.MockIssuer.tokenWithScopes;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.quarkus.test.junit.QuarkusTest;
@@ -17,7 +18,15 @@ import org.junit.jupiter.api.Test;
 @TestProfile(DeployedOnAws.class)
 class LambdaOnAwsTest {
 
+  private static final int OK = 200;
   private static final int UNAUTHORIZED = 401;
+
+  @Test
+  void shouldServeTheOpenApiDocumentToTheBackendClient() {
+    var response = given().auth().oauth2(tokenWithScopes()).when().get("/q/openapi");
+
+    assertThat(response.statusCode()).isEqualTo(OK);
+  }
 
   @Test
   void shouldRefuseTheHealthCheckWithoutToken() {
