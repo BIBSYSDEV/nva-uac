@@ -21,16 +21,19 @@ from pathlib import Path
 from typing import Union
 
 WARM_P95_BUDGET_MS = 50
-RESTORE_P95_BUDGET_MS = 1000
+COLD_START_P95_BUDGET_MS = 1000
 EXPECTED_STATUSES = frozenset({200, 404})
 CONNECTION_ERROR_STATUS = "error"
 TOKEN_VARIABLE = "UAC_TOKEN"
 REQUEST_TIMEOUT_SECONDS = 30
 SECONDS_PER_HOUR = 3600
 MILLISECONDS_PER_SECOND = 1000
-REPORT_LINE_MARKER = "REPORT RequestId"
-RESTORE_DURATION_MARKER = "Restore Duration:"
-INIT_DURATION_MARKER = "Init Duration:"
+REPORT_FILTER = '{ $.type = "platform.report" }'
+DURATION = "durationMs"
+RESTORE_DURATION = "restoreDurationMs"
+INIT_DURATION = "initDurationMs"
+STACK_NAME_TAG = "aws:cloudformation:stack-name"
+NO_DATA = "no data"
 DEFAULT_RESULTS_DIRECTORY = Path(__file__).resolve().parent / "results"
 EXIT_PASSED = 0
 EXIT_FAILED = 1
@@ -85,19 +88,40 @@ def log_group_of(function: dict) -> str:
     return configured or f"/aws/lambda/{function['FunctionName']}"
 
 
-def durations_from_logs(log_group: str, hours: int, marker: str) -> list[float]:
+def api_name_of(function: dict) -> str:
+    """The REST API's name, which is the name of the stack that owns the function."""
+    try:
+        tags = aws("lambda", "list-tags", "--resource", function["FunctionArn"]).get("Tags", {})
+    except subprocess.CalledProcessError as error:
+        raise SystemExit(f"Could not read the tags of {function['FunctionName']}; pass --api-name. {error.stderr}")
+    name = tags.get(STACK_NAME_TAG)
+    if not name:
+        raise SystemExit(f"{function['FunctionName']} has no {STACK_NAME_TAG} tag; pass --api-name")
+    return name
+
+
+def reports_from_logs(log_group: str, hours: int) -> list[dict]:
+    """The metrics of every invocation the function reported in the window."""
+    # The function logs in JSON, so Lambda writes each report as a platform.report event
     start = int((time.time() - hours * SECONDS_PER_HOUR) * MILLISECONDS_PER_SECOND)
     events = aws(
         "logs", "filter-log-events", "--log-group-name", log_group,
-        "--start-time", str(start), "--filter-pattern", f'"{REPORT_LINE_MARKER}" "{marker}"',
+        "--start-time", str(start), "--filter-pattern", REPORT_FILTER,
     ).get("events", [])
-    durations = []
-    for event in events:
-        message = event["message"]
-        if marker in message:
-            after = message.split(marker, 1)[1].strip()
-            durations.append(float(after.split(" ", 1)[0]))
-    return durations
+    return [json.loads(event["message"]).get("record", {}).get("metrics", {}) for event in events]
+
+
+def cold_starts(reports: list[dict]) -> dict[str, Summary]:
+    """Summaries of the restores and of the invocations they were restored for."""
+    # A cold start with SnapStart is the restore plus the invocation that follows it; both are in
+    # the report of that invocation. An init is a cold start without SnapStart.
+    restored = [report for report in reports if RESTORE_DURATION in report]
+    return {
+        "cold start": summarise([report[RESTORE_DURATION] + report[DURATION] for report in restored]),
+        "restore": summarise([report[RESTORE_DURATION] for report in restored]),
+        "first invocation": summarise([report[DURATION] for report in restored]),
+        "init": summarise([report[INIT_DURATION] for report in reports if INIT_DURATION in report]),
+    }
 
 
 def warm_latencies(base_url: str, path: str, token: str, requests: int) -> tuple[list[float], Statuses]:
@@ -124,13 +148,16 @@ def warm_latencies(base_url: str, path: str, token: str, requests: int) -> tuple
     return latencies, statuses
 
 
-def integration_latency(api_name: str, stage: str, hours: int) -> dict[str, float]:
-    """The gateway's integration latency percentiles over one period covering the whole window."""
-    end = datetime.datetime.now(datetime.timezone.utc)
+def gateway_latency(metric: str, api_name: str, stage: str, hours: int) -> dict[str, float]:
+    """The percentiles of one of the gateway's latency metrics, over one period covering the window."""
+    # IntegrationLatency runs from the gateway passing the request on until the response is back,
+    # a restore included; Latency adds the gateway's own time. Both ends are whole minutes, so the
+    # window is exactly one period.
+    end = datetime.datetime.now(datetime.timezone.utc).replace(second=0, microsecond=0)
     start = end - datetime.timedelta(hours=hours)
     result = aws(
         "cloudwatch", "get-metric-statistics", "--namespace", "AWS/ApiGateway",
-        "--metric-name", "IntegrationLatency",
+        "--metric-name", metric,
         "--dimensions", f"Name=ApiName,Value={api_name}", f"Name=Stage,Value={stage}",
         "--start-time", start.isoformat(), "--end-time", end.isoformat(),
         "--period", str(hours * SECONDS_PER_HOUR), "--extended-statistics", "p50", "p95", "p99",
@@ -141,9 +168,20 @@ def integration_latency(api_name: str, stage: str, hours: int) -> dict[str, floa
     return points[0].get("ExtendedStatistics", {})
 
 
+def milliseconds(*values: float | None) -> str:
+    """The values as whole milliseconds, or that there is no data if any of them is missing."""
+    if any(value is None for value in values):
+        return NO_DATA
+    return " / ".join(f"{value:.0f}" for value in values) + " ms"
+
+
+def percentiles(values: dict) -> str:
+    return milliseconds(values.get("p50"), values.get("p95"), values.get("p99"))
+
+
 def verdict(value: float | None, budget: int) -> str:
     if value is None:
-        return "no data"
+        return NO_DATA
     return f"{value:.0f} ms, budget {budget} ms, {'within' if value <= budget else 'OVER'}"
 
 
@@ -162,11 +200,10 @@ def write_report(
     path: Path,
     arguments: argparse.Namespace,
     function_name: str,
-    restore: Summary,
-    init: Summary,
+    cold: dict[str, Summary],
     warm: Summary,
     statuses: Statuses,
-    gateway: dict[str, float],
+    gateway: dict[str, dict[str, float]],
 ) -> None:
     now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     lines = [
@@ -178,24 +215,24 @@ def write_report(
         "| Measure | Result |",
         "|---|---|",
         f"| Warm p95, client-side | {verdict(warm.get('p95'), WARM_P95_BUDGET_MS)} |",
-        f"| Warm p50 / p99 / max | {warm.get('p50', 0):.0f} / {warm.get('p99', 0):.0f} / {warm.get('max', 0):.0f} ms |",
-        f"| Gateway integration latency p50 / p95 / p99 | "
-        f"{gateway.get('p50', float('nan')):.0f} / {gateway.get('p95', float('nan')):.0f} / {gateway.get('p99', float('nan')):.0f} ms |",
-        f"| SnapStart restore p95 | {verdict(restore.get('p95'), RESTORE_P95_BUDGET_MS)} ({restore.get('count', 0)} restores) |",
-        f"| Cold init p95, without SnapStart | {restore_or_none(init)} ({init.get('count', 0)} inits) |",
+        f"| Warm p50 / p99 / max | {milliseconds(warm.get('p50'), warm.get('p99'), warm.get('max'))} |",
+        f"| Gateway latency p50 / p95 / p99 | {percentiles(gateway['Latency'])} |",
+        f"| Gateway integration latency p50 / p95 / p99 | {percentiles(gateway['IntegrationLatency'])} |",
+        f"| Cold start p95, restore plus first invocation | "
+        f"{verdict(cold['cold start'].get('p95'), COLD_START_P95_BUDGET_MS)} ({cold['restore'].get('count', 0)} restores) |",
+        f"| SnapStart restore p95 | {milliseconds(cold['restore'].get('p95'))} |",
+        f"| First invocation after a restore, p95 | {milliseconds(cold['first invocation'].get('p95'))} |",
+        f"| Cold init p95, without SnapStart | {milliseconds(cold['init'].get('p95'))} ({cold['init'].get('count', 0)} inits) |",
         f"| Response statuses | {json.dumps(statuses)} |",
         f"| Gate | {'passed' if passes(warm, statuses) else 'FAILED'} |",
         "",
         "Budgets: PLAN.md section 8 (warm p95 under 50 ms for lookups by id) and the Phase 0 exit"
         " criterion for cold start. The gate fails on any status outside"
-        f" {sorted(EXPECTED_STATUSES)}, on connection errors, and on no samples.",
+        f" {sorted(EXPECTED_STATUSES)}, on connection errors, and on no samples. The gateway rows"
+        " cover all traffic in the window, cold starts included, not only the warm requests above.",
     ]
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-
-def restore_or_none(summary: Summary) -> str:
-    return "no data" if summary.get("p95") is None else f"{summary['p95']:.0f} ms"
 
 
 def token_from(arguments: argparse.Namespace) -> str:
@@ -211,7 +248,7 @@ def main() -> int:
     parser.add_argument("--path", default="/organisations/185.0.0.0")
     parser.add_argument("--token", default=None, help=f"a bearer token with uac/organisation.read; prefer {TOKEN_VARIABLE}")
     parser.add_argument("--function", required=True, help="the Lambda function name, or a prefix matching exactly one")
-    parser.add_argument("--api-name", required=True, help="the REST API name, which is the stack name")
+    parser.add_argument("--api-name", default=None, help="the REST API name; defaults to the stack that owns the function")
     parser.add_argument("--stage", default="Prod", help="the REST API stage")
     parser.add_argument("--requests", type=int, default=200)
     parser.add_argument("--hours", type=int, default=24)
@@ -220,18 +257,20 @@ def main() -> int:
     token = token_from(arguments)
 
     function = resolve_function(arguments.function)
-    log_group = log_group_of(function)
-    restore = summarise(durations_from_logs(log_group, arguments.hours, RESTORE_DURATION_MARKER))
-    init = summarise(durations_from_logs(log_group, arguments.hours, INIT_DURATION_MARKER))
+    api_name = arguments.api_name or api_name_of(function)
+    cold = cold_starts(reports_from_logs(log_group_of(function), arguments.hours))
     latencies, statuses = warm_latencies(arguments.base_url, arguments.path, token, arguments.requests)
     warm = summarise(latencies)
-    gateway = integration_latency(arguments.api_name, arguments.stage, arguments.hours)
+    gateway = {
+        metric: gateway_latency(metric, api_name, arguments.stage, arguments.hours)
+        for metric in ("Latency", "IntegrationLatency")
+    }
 
     report = arguments.report or DEFAULT_RESULTS_DIRECTORY / f"{datetime.date.today().isoformat()}.md"
-    write_report(report, arguments, function["FunctionName"], restore, init, warm, statuses, gateway)
+    write_report(report, arguments, function["FunctionName"], cold, warm, statuses, gateway)
     print(f"Report written to {report}")
     print(f"Warm p95: {verdict(warm.get('p95'), WARM_P95_BUDGET_MS)}")
-    print(f"Restore p95: {verdict(restore.get('p95'), RESTORE_P95_BUDGET_MS)}")
+    print(f"Cold start p95: {verdict(cold['cold start'].get('p95'), COLD_START_P95_BUDGET_MS)}")
     print(f"Statuses: {json.dumps(statuses)}")
     return EXIT_PASSED if passes(warm, statuses) else EXIT_FAILED
 
