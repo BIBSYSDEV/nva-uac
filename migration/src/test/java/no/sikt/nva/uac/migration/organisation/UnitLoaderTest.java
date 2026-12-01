@@ -29,6 +29,7 @@ class UnitLoaderTest {
   private static final String NORWEGIAN_BOKMAAL = "nb";
   private static final String ENGLISH = "en";
   private static final String TAG_LONGER_THAN_THE_COLUMN = "nb-aaaaaaaa-bbbbbbbb-cccccccc-dddddddd";
+  private static final String REFUSAL = "refusal_for_this_test_only";
 
   private static MigratedDatabase database;
   private DSLContext sql;
@@ -51,6 +52,7 @@ class UnitLoaderTest {
     sql.deleteFrom(StagedUnits.UNIT_NAME).execute();
     sql.deleteFrom(StagedUnits.UNIT).execute();
     sql.deleteFrom(UNIT).execute();
+    sql.alterTable(UNIT).dropConstraintIfExists(REFUSAL).execute();
     loader = new UnitLoader(sql);
   }
 
@@ -132,18 +134,18 @@ class UnitLoaderTest {
   }
 
   @Test
-  void shouldFailWhenAStagedNameDoesNotFitItsColumn() {
+  void shouldRejectAStagedLanguageTagLongerThanTheColumn() {
     stageNamedUnit(TOP_UNIT_OF_UIO, null, null);
     stageName(TOP_UNIT_OF_UIO, TAG_LONGER_THAN_THE_COLUMN, "Universitetet i Oslo");
 
-    assertThatThrownBy(loader::load).isInstanceOf(DataAccessException.class);
+    assertThatThrownBy(loader::load).isInstanceOf(InvalidValueException.class);
   }
 
   @Test
   void shouldWriteNothingWhenAnInsertFailsAfterOthersSucceeded() {
     stageNamedUnit(TOP_UNIT_OF_UIO, null, null);
     stageNamedUnit(FACULTY, TOP_UNIT_OF_UIO, null);
-    stageName(FACULTY, TAG_LONGER_THAN_THE_COLUMN, "Et fakultet");
+    makeTheDatabaseRefuse(FACULTY);
 
     var unitsAfterFailedLoad = unitCountAfterFailedLoad();
 
@@ -188,6 +190,13 @@ class UnitLoaderTest {
     assertThat(loadedNamesOf(TOP_UNIT_OF_UIO))
         .containsExactlyInAnyOrderEntriesOf(
             Map.of(NORWEGIAN_BOKMAAL, "Universitetet i Oslo", ENGLISH, "University of Oslo"));
+  }
+
+  /** A constraint the domain knows nothing of, so the insert fails after validation has passed. */
+  private void makeTheDatabaseRefuse(String identifier) {
+    sql.alterTable(UNIT)
+        .add(DSL.constraint(REFUSAL).check(UNIT.IDENTIFIER.ne(identifier)))
+        .execute();
   }
 
   private int unitCountAfterFailedLoad() {
