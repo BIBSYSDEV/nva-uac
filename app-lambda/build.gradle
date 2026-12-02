@@ -13,3 +13,9 @@ dependencies {
     testImplementation(libs.quarkus.test.oidc.server)
     testImplementation(testFixtures(project(':adapter-persistence-postgres')))
 }
+
+// The Lambda extension writes function.zip outside the outputs the Quarkus plugin declares;
+// declared here, the build cache stores it and a cache hit brings it back
+tasks.named('quarkusAppPartsBuild') {
+    outputs.file(layout.buildDirectory.file('function.zip'))
+}

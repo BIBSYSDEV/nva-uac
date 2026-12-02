@@ -14,7 +14,9 @@ Parameters:
   CustomDomainBasePath:
     Type: String
     Default: uac
-    Description: The mapping key under the shared domain; branch stacks use the branch name.
+    Description: >-
+      The mapping key under the shared domain. It must be the root path the function was built
+      with, which is uac unless the build says otherwise; branch stacks build with their own.
   CognitoUserPoolId:
     Type: AWS::SSM::Parameter::Value<String>
     Default: CognitoUserPoolId
@@ -115,8 +117,6 @@ Resources:
           QUARKUS_OIDC_AUTH_SERVER_URL: !Sub "https://cognito-idp.${AWS::Region}.amazonaws.com/${CognitoUserPoolId}"
           UAC_CLIENT_ID: !Ref BackendClientId
           QUARKUS_LOG_LEVEL: INFO
-          # REST API events from the shared domain keep the base path in the path (ADR 0006)
-          QUARKUS_HTTP_ROOT_PATH: !Sub "/${CustomDomainBasePath}"
       Policies:
         - AWSLambdaVPCAccessExecutionRole
         - Version: "2012-10-17"

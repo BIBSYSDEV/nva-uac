@@ -33,10 +33,11 @@ The AWS deployment, as two stacks per account.
 
 The shared domain is an API Gateway custom domain defined in `nva-common-resources`, and it is
 edge-optimized, so the API is a REST API with a Regional endpoint, as the other NVA APIs are
-(ADR 0006). Its events keep the base path in the path, so the function's root path is the base
-path, and a smoke test on the API's own endpoint goes to `ExecuteApiUrl`, which has the stage
-and the base path in it. Quarkus OIDC authorises every request and only takes tokens issued to
-the backend client.
+(ADR 0006). Its events keep the base path in the path, so the function is built with the base
+path, `/uac`, as its root path; Quarkus fixes the root path at build time, so an environment
+variable on the function cannot set it. A smoke test on the API's own endpoint goes to
+`ExecuteApiUrl`, which has the stage and the base path in it. Quarkus OIDC authorises every
+request and only takes tokens issued to the backend client.
 
 `./gradlew lintInfrastructure` runs `sam validate --lint` on both, as the pipeline does; it
 needs the SAM CLI, which the shared GitHub workflow does not have, so it is not part of
@@ -98,7 +99,7 @@ does, then deploy with the schema named after the branch, prefixed so it can nev
 zip --quiet --recurse-paths migration-source.zip . --exclude '.git/*' 'build/*' '*/build/*' '.gradle/*' '*/.gradle/*'
 KEY="nva-uac/migration-source-$(git rev-parse HEAD).zip"
 aws s3api put-object --bucket "$BUCKET" --key "$KEY" --body migration-source.zip > /dev/null
-./gradlew :app-lambda:build -x test
+./gradlew :app-lambda:build -x test -Dquarkus.http.root-path=/uac-<slug>
 sam deploy --stack-name nva-uac-branch-<slug> --s3-bucket "$BUCKET" --capabilities CAPABILITY_IAM \
   --parameter-overrides CustomDomainBasePath=uac-<slug> SchemaName=branch_<slug> \
   MigrationSourceBucket="$BUCKET" MigrationSourceKey="$KEY"
