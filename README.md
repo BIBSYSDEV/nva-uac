@@ -39,7 +39,8 @@ the plan, section 13.1, and the pull-request template enforces the description.
   Prone, dependency analysis, the formatter and Spectral. Docker must be running: the
   persistence and application tests start PostgreSQL in it. Node is needed for the Markdown
   and YAML formatting.
-- `./gradlew :app-server:quarkusDev` runs the service locally with Dev Services.
+- `./gradlew :app-server:quarkusDev` runs the service locally with Dev Services, with a few
+  units to look up; `app-server/README.md` shows how to get a token and send a request.
 - `./gradlew :app-lambda:build` produces `app-lambda/build/function.zip` for AWS Lambda.
 - `./gradlew lintInfrastructure` lints the CloudFormation and SAM templates; needs the SAM CLI.
 

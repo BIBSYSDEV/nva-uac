@@ -1,0 +1,27 @@
+# Tasks for running nva-uac locally with mise (https://mise.jdx.dev). Using mise is optional:
+# app-server/README.md gives the same commands without it.
+
+min_version = "2025.3.9"
+
+[tools]
+java = "25"
+
+[tasks.dev]
+description = "Run the service locally on http://localhost:8080, with PostgreSQL and Keycloak in Docker"
+run = "./gradlew :app-server:quarkusDev"
+
+[tasks.dev-request]
+description = "Look up an organisation in the service started by dev: mise run dev-request [identifier]"
+usage = 'arg "[identifier]" help="The organisation to look up" default="185.90.0.0"'
+quiet = true
+run = '''
+TOKEN=$(curl -sS http://localhost:8180/realms/nva-uac-local/protocol/openid-connect/token \
+  -d grant_type=client_credentials -d client_id=local-client \
+  -d client_secret=local-development-only | jq -r '.access_token // empty')
+if [ -z "$TOKEN" ]; then
+  echo "No token from Keycloak on port 8180. Is the service running? Start it with: mise run dev" >&2
+  exit 1
+fi
+curl -sS -H "Authorization: Bearer $TOKEN" \
+  "http://localhost:8080/organisations/$usage_identifier" | jq .
+'''
