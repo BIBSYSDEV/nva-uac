@@ -221,7 +221,8 @@ Resources:
   MigrationConnectPolicy:
     Type: AWS::IAM::ManagedPolicy
     Properties:
-      Description: >
+      # ">-", not ">": IAM refuses a description that ends in a line break
+      Description: >-
         Lets the migration CodeBuild project connect through the proxy with an IAM authentication
         token. Attached to that project's role where the pipeline is defined.
       PolicyDocument:
