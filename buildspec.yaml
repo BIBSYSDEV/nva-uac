@@ -11,6 +11,9 @@ env:
     GRADLE_OPTS: "-Dorg.gradle.configuration-cache=false"
     SAM_CLI_TELEMETRY: "0"
     TESTCONTAINERS_RYUK_DISABLED: "true"
+  secrets-manager:
+    DOCKER_HUB_USERNAME: DockerHubCredentials:DockerHubUsername
+    DOCKER_HUB_SECRET: DockerHubCredentials:DockerHubSecret
 cache:
   paths:
     - "/root/.gradle/caches/**/*"
@@ -25,6 +28,11 @@ phases:
       java: corretto25
     commands:
       - command -v sam >/dev/null 2>&1 || pip3 install aws-sam-cli
+  pre_build:
+    commands:
+      # Logged in, as the other NVA builds that use Docker are, so Docker Hub does not rate-limit
+      # the pull of the test database image
+      - echo -n "$DOCKER_HUB_SECRET" | docker login --username "$DOCKER_HUB_USERNAME" --password-stdin
   build:
     commands:
       - ./gradlew build lintInfrastructure
