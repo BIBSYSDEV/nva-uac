@@ -27,10 +27,7 @@ class AdapterRulesTest {
   private static final PackageMatcher TOP_LEVEL_PACKAGE =
       PackageMatcher.of("no.sikt.nva.uac.(*)..");
 
-  /**
-   * Core interfaces that nothing in core implements. Adapters or the wiring implement them, as a
-   * class or as a lambda, while core implements its driving ports itself.
-   */
+  /** Core interfaces with no implementation in core, which also catches lambda-only ports. */
   private static final DescribedPredicate<JavaClass> DRIVEN_PORTS =
       describe(
           "are driven ports",
@@ -39,7 +36,7 @@ class AdapterRulesTest {
                   && CORE_CLASSES.test(javaClass)
                   && javaClass.getSubclasses().stream().noneMatch(CORE_CLASSES));
 
-  /** The classes behind the ports: the use cases in core and the classes of the adapters. */
+  /** The use cases in core and the adapter classes. */
   private static final DescribedPredicate<JavaClass> IMPLEMENTATIONS =
       describe(
           "are classes that implement a core interface",
