@@ -11,5 +11,6 @@ only to be scanned, and nothing depends on it. An application module joins the l
 package to `Core`, or the core rules fail on its framework imports.
 
 Core is everything under `no.sikt.nva.uac` outside the adapter and application packages. A
-driving port is a core interface with a use case in core, named `*UseCase`; a driven port is a
-core interface that nothing in core implements.
+driven port is a core interface that nothing in core implements. An implementation is any class
+that implements a core interface, a use case in core or an adapter class, and only the assembly
+names one outside its own top-level package.

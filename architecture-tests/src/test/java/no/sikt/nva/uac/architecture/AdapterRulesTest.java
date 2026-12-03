@@ -1,7 +1,6 @@
 package no.sikt.nva.uac.architecture;
 
 import static com.tngtech.archunit.base.DescribedPredicate.describe;
-import static com.tngtech.archunit.core.domain.JavaClass.Predicates.simpleNameEndingWith;
 import static com.tngtech.archunit.lang.conditions.ArchConditions.onlyHaveDependenciesWhere;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
@@ -28,12 +27,9 @@ class AdapterRulesTest {
   private static final PackageMatcher TOP_LEVEL_PACKAGE =
       PackageMatcher.of("no.sikt.nva.uac.(*)..");
 
-  private static final DescribedPredicate<JavaClass> USE_CASES =
-      CORE_CLASSES.and(simpleNameEndingWith("UseCase")).as("are use cases");
-
   /**
    * Core interfaces that nothing in core implements. Adapters or the wiring implement them, as a
-   * class or as a lambda, while a driving port has its use case in core.
+   * class or as a lambda, while core implements its driving ports itself.
    */
   private static final DescribedPredicate<JavaClass> DRIVEN_PORTS =
       describe(
@@ -43,19 +39,20 @@ class AdapterRulesTest {
                   && CORE_CLASSES.test(javaClass)
                   && javaClass.getSubclasses().stream().noneMatch(CORE_CLASSES));
 
-  private static final DescribedPredicate<JavaClass> PORT_IMPLEMENTATIONS =
+  /** The classes behind the ports: the use cases in core and the classes of the adapters. */
+  private static final DescribedPredicate<JavaClass> IMPLEMENTATIONS =
       describe(
-          "are adapter classes that implement a core interface",
+          "are classes that implement a core interface",
           javaClass ->
-              !CORE_CLASSES.test(javaClass)
+              !javaClass.isInterface()
                   && javaClass.getAllRawInterfaces().stream().anyMatch(CORE_CLASSES));
 
-  /** An adapter may use its own classes, and a bounded context its own use cases. */
+  /** Classes may use each other within one top-level package, such as a unit of work. */
   private static final DescribedPredicate<Dependency> NO_IMPLEMENTATION_FROM_ELSEWHERE =
       describe(
-          "the target is no use case or port implementation from another top-level package",
+          "the target is no implementation from another top-level package",
           dependency ->
-              !USE_CASES.or(PORT_IMPLEMENTATIONS).test(dependency.getTargetClass())
+              !IMPLEMENTATIONS.test(dependency.getTargetClass())
                   || topLevelPackage(dependency.getOriginClass())
                       .equals(topLevelPackage(dependency.getTargetClass())));
 
@@ -67,13 +64,13 @@ class AdapterRulesTest {
                   && "getenv".equals(call.getName()));
 
   @Test
-  void shouldCallUseCasesThroughDrivingPortsOnly() {
+  void shouldKeepDrivenPortsOutOfTheHttpAdapter() {
     assertHolds(
         noClasses()
             .that()
             .resideInAPackage(HTTP)
             .should()
-            .dependOnClassesThat(USE_CASES.or(DRIVEN_PORTS))
+            .dependOnClassesThat(DRIVEN_PORTS)
             .because("the HTTP adapter drives core through its driving ports"));
   }
 
