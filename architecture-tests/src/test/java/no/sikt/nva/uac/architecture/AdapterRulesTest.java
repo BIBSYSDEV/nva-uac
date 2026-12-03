@@ -127,6 +127,9 @@ class AdapterRulesTest {
             .orShould()
             .dependOnClassesThat()
             .resideInAPackage("software.amazon.awssdk.services.ssm..")
+            .orShould()
+            .dependOnClassesThat()
+            .resideInAPackage("software.amazon.awssdk.services.secretsmanager..")
             .because(
                 "configuration is read through @ConfigMapping interfaces, and the deployment"
                     + " supplies the values"));
