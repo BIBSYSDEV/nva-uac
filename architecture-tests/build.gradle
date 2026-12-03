@@ -1,0 +1,17 @@
+plugins {
+    id 'nva.uac.java-conventions'
+}
+
+// The tests scan the class files of these modules but never call their code
+dependencies {
+    testImplementation(libs.archunit)
+    testImplementation(nvaCatalog.assertj.core)
+    testImplementation(nvaCatalog.junit.jupiter.api)
+    testRuntimeOnly(project(':core'))
+    testRuntimeOnly(project(':adapter-http'))
+    testRuntimeOnly(project(':adapter-persistence-postgres'))
+    testRuntimeOnly(project(':assembly'))
+    testRuntimeOnly(project(':migration'))
+    testRuntimeOnly(nvaCatalog.junit.jupiter.engine)
+    testRuntimeOnly(nvaCatalog.junit.platform.launcher)
+}

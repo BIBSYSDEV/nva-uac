@@ -4,6 +4,7 @@ jooq = "3.21.10"
 flyway = "13.13.0"
 postgresql-driver = "42.7.14"
 jooq-gradle-plugin = "10.2.1"
+archunit = "1.5.1"
 
 [libraries]
 quarkus-bom = { module = "io.quarkus.platform:quarkus-bom", version.ref = "quarkus" }
@@ -35,3 +36,4 @@ quarkus-flyway = { module = "io.quarkus:quarkus-flyway" }
 quarkus-smallrye-health = { module = "io.quarkus:quarkus-smallrye-health" }
 quarkus-amazon-lambda-rest = { module = "io.quarkus:quarkus-amazon-lambda-rest" }
 quarkus-container-image-jib = { module = "io.quarkus:quarkus-container-image-jib" }
+archunit = { module = "com.tngtech.archunit:archunit", version.ref = "archunit" }
