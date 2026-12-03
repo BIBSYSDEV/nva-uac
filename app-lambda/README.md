@@ -4,7 +4,8 @@ The application as an AWS Lambda function: the `assembly` behind the Amazon Lamb
 extension, which turns API Gateway REST API (v1) proxy events into ordinary requests for the HTTP
 adapter (ADR 0006). SnapStart is enabled so the JVM is restored from a snapshot instead of started.
 
-`./gradlew :app-lambda:build` produces `build/function.zip`. The SAM function uses it with the
+`./gradlew :app-lambda:build` produces `build/function.zip`, built with `/uac`, the base path on
+the shared domain, as its root path. The SAM function uses it with the
 handler `io.quarkus.amazon.lambda.runtime.QuarkusStreamHandler::handleRequest` on the `java25`
 runtime. Configuration that differs per environment, the OIDC issuer, the backend client and the
 data source, is supplied by the deployment as environment variables. The gateway has no

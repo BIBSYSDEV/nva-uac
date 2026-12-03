@@ -5,7 +5,8 @@ import java.util.Map;
 
 /**
  * The function as the shared domain reaches it: API Gateway passes the path with the base path in
- * front, so the deployment sets the root path to the base path.
+ * front, so the function is built with the base path as its root path. This profile builds the test
+ * application the same way, with the local database behind it.
  */
 public final class UnderTheBasePath implements QuarkusTestProfile {
 
