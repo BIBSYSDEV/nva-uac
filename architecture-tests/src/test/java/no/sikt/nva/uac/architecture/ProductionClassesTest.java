@@ -19,7 +19,7 @@ class ProductionClassesTest {
             "no.sikt.nva.uac.assembly.Assembly",
             "no.sikt.nva.uac.migration.organisation.UnitLoader");
 
-    var missing = oneClassPerModule.stream().filter(not(ProductionClasses.ALL::contain)).toList();
+    var missing = oneClassPerModule.stream().filter(not(ProductionClasses.IS_IMPORTED)).toList();
 
     assertThat(missing).isEmpty();
   }
@@ -32,7 +32,7 @@ class ProductionClassesTest {
             "no.sikt.nva.uac.persistence.MigratedDatabase",
             "no.sikt.nva.uac.persistence.jooq.Tables");
 
-    var imported = excluded.stream().filter(ProductionClasses.ALL::contain).toList();
+    var imported = excluded.stream().filter(ProductionClasses.IS_IMPORTED).toList();
 
     assertThat(imported).isEmpty();
   }

@@ -7,11 +7,9 @@ import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
 
 /**
- * Core has no root package of its own: its bounded contexts sit next to the adapters, directly
- * under {@code no.sikt.nva.uac}. It is therefore everything outside the adapter and application
- * packages, so that a new bounded context is checked from its first class. A new adapter module
- * adds its root package to {@link #OUTSIDE_CORE}; until it does, the core rules fail on its
- * framework imports.
+ * Core has no root package: {@code no.sikt.nva.uac} holds its bounded contexts and the adapters. So
+ * core is everything outside {@link #OUTSIDE_CORE}, and a new bounded context is checked from its
+ * first class. A new adapter adds its package there, or the core rules fail.
  */
 final class Core {
 

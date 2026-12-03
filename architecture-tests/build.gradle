@@ -2,8 +2,7 @@ plugins {
     id 'nva.uac.java-conventions'
 }
 
-// The modules are on the classpath only to be scanned as class files; no test calls their code.
-// An application module joins the list when it gets production classes of its own
+// The tests scan the class files of these modules but never call their code
 dependencies {
     testImplementation(libs.archunit)
     testImplementation(nvaCatalog.assertj.core)

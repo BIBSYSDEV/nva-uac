@@ -1,47 +1,42 @@
 package no.sikt.nva.uac.architecture;
 
-import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.core.importer.ImportOption.DoNotIncludeTests;
-import com.tngtech.archunit.core.importer.Location;
 import com.tngtech.archunit.lang.ArchRule;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
- * The hand-written production classes of every module, imported once per test run. Test fixtures
- * share packages with core and reach the classpath as jars, which {@link DoNotIncludeTests} does
- * not recognise, so they are left out by location, like the generated jOOQ classes.
+ * The hand-written production classes of every module, imported once. Test fixtures share core's
+ * packages and arrive as jars, which {@link DoNotIncludeTests} misses, so they are left out by
+ * location, as is the generated jOOQ code.
  */
-@SuppressWarnings("PMD.LooseCoupling")
 final class ProductionClasses {
 
-  static final JavaClasses ALL =
-      new ClassFileImporter()
-          .withImportOption(new DoNotIncludeTests())
-          .withImportOption(new DoNotIncludeTestFixtures())
-          .withImportOption(new DoNotIncludeGeneratedCode())
-          .importPackages("no.sikt.nva.uac");
+  private static final ImportOption DO_NOT_INCLUDE_TEST_FIXTURES =
+      location -> !location.contains("-test-fixtures.jar") && !location.contains("/testFixtures/");
+  private static final ImportOption DO_NOT_INCLUDE_GENERATED_CODE =
+      location -> !location.contains("/no/sikt/nva/uac/persistence/jooq/");
+
+  static final Predicate<String> IS_IMPORTED;
+  private static final Consumer<ArchRule> CHECK;
+
+  static {
+    var imported =
+        new ClassFileImporter()
+            .withImportOption(new DoNotIncludeTests())
+            .withImportOption(DO_NOT_INCLUDE_TEST_FIXTURES)
+            .withImportOption(DO_NOT_INCLUDE_GENERATED_CODE)
+            .importPackages("no.sikt.nva.uac");
+    IS_IMPORTED = imported::contain;
+    CHECK = rule -> rule.check(imported);
+  }
 
   private ProductionClasses() {}
 
-  /** Fails with every violation of the rule among the production classes. */
+  /** Named as an assertion, so that Codacy sees one in every test. */
   static void assertHolds(ArchRule rule) {
-    rule.check(ALL);
-  }
-
-  private static final class DoNotIncludeTestFixtures implements ImportOption {
-
-    @Override
-    public boolean includes(Location location) {
-      return !location.contains("-test-fixtures.jar") && !location.contains("/testFixtures/");
-    }
-  }
-
-  private static final class DoNotIncludeGeneratedCode implements ImportOption {
-
-    @Override
-    public boolean includes(Location location) {
-      return !location.contains("/no/sikt/nva/uac/persistence/jooq/");
-    }
+    CHECK.accept(rule);
   }
 }
