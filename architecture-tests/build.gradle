@@ -1,0 +1,18 @@
+plugins {
+    id 'nva.uac.java-conventions'
+}
+
+// The modules are on the classpath only to be scanned as class files; no test calls their code.
+// An application module joins the list when it gets production classes of its own
+dependencies {
+    testImplementation(libs.archunit)
+    testImplementation(nvaCatalog.assertj.core)
+    testImplementation(nvaCatalog.junit.jupiter.api)
+    testRuntimeOnly(project(':core'))
+    testRuntimeOnly(project(':adapter-http'))
+    testRuntimeOnly(project(':adapter-persistence-postgres'))
+    testRuntimeOnly(project(':assembly'))
+    testRuntimeOnly(project(':migration'))
+    testRuntimeOnly(nvaCatalog.junit.jupiter.engine)
+    testRuntimeOnly(nvaCatalog.junit.platform.launcher)
+}
