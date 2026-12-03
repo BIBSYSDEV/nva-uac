@@ -78,9 +78,7 @@ class AdapterRulesTest {
             .that()
             .resideOutsideOfPackage(ASSEMBLY)
             .should(onlyHaveDependenciesWhere(NO_IMPLEMENTATION_FROM_ELSEWHERE))
-            .because(
-                "the assembly is the only place that knows which implementation stands behind"
-                    + " each port"));
+            .because("only the assembly knows which implementation stands behind each port"));
   }
 
   @Test
@@ -92,9 +90,7 @@ class AdapterRulesTest {
             .should()
             .dependOnClassesThat()
             .resideInAPackage("no.sikt.nva.uac.persistence.jooq..")
-            .because(
-                "table types live in the persistence adapter; the migration loads the tables"
-                    + " directly"));
+            .because("table types are persistence details; the migration loads tables directly"));
   }
 
   @Test
@@ -130,9 +126,7 @@ class AdapterRulesTest {
             .orShould()
             .dependOnClassesThat()
             .resideInAPackage("software.amazon.awssdk.services.secretsmanager..")
-            .because(
-                "configuration is read through @ConfigMapping interfaces, and the deployment"
-                    + " supplies the values"));
+            .because("configuration comes through @ConfigMapping, supplied by the deployment"));
   }
 
   @Test
@@ -143,9 +137,7 @@ class AdapterRulesTest {
             .resideOutsideOfPackage(MIGRATION)
             .should()
             .callMethodWhere(ENVIRONMENT_READS)
-            .because(
-                "the application is configured through @ConfigMapping interfaces; the migration"
-                    + " is a command line tool"));
+            .because("the migration is a command line tool; the rest uses @ConfigMapping"));
   }
 
   private static Optional<String> topLevelPackage(JavaClass javaClass) {
