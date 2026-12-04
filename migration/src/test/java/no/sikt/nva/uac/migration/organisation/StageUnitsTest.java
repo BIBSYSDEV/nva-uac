@@ -86,6 +86,18 @@ class StageUnitsTest {
   }
 
   @Test
+  void shouldPrintWhyNothingWasStaged() throws IOException {
+    write(PARTS, "child_identifier,parent_identifier", FACULTY + "," + UIO);
+    var output = new ByteArrayOutputStream();
+    var report = new PrintStream(output, true, StandardCharsets.UTF_8);
+
+    var refusal = catchThrowable(() -> StageUnits.run(sql, extract, report));
+
+    assertThat(output.toString(StandardCharsets.UTF_8))
+        .contains(StageUnits.NOT_STAGED + ": " + refusal.getMessage());
+  }
+
+  @Test
   void shouldKeepWhatWasStagedWhenALaterFileIsRefused() throws IOException {
     write(UNITS, UNIT_HEADER, UIO + ",,");
     write(PARTS, "child_identifier,parent_identifier", FACULTY + "," + UIO);
