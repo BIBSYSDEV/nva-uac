@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import no.sikt.nva.uac.persistence.MigratedDatabase;
 import org.jooq.DSLContext;
 import org.jooq.SQLDialect;
@@ -105,6 +106,31 @@ class StageUnitsTest {
     var refusal = catchThrowable(() -> StageUnits.run(sql, extract, DISCARDED));
 
     assertThat(stagedRows()).as("after %s", refusal).containsExactly(2, 2, 1);
+  }
+
+  @Test
+  void shouldStageInTheDatabaseTheEnvironmentNames() throws IOException {
+    write(UNITS, UNIT_HEADER, UIO + ",,");
+    var arguments = database.connectionArguments();
+    var environment =
+        Map.of(
+            StageUnits.DIRECTORY_VARIABLE, extract.toString(),
+            LoadUnits.URL_VARIABLE, arguments[0],
+            LoadUnits.USER_VARIABLE, arguments[1],
+            LoadUnits.PASSWORD_VARIABLE, arguments[2]);
+
+    StageUnits.connectAndRun(environment, DISCARDED);
+
+    assertThat(stagedRows()).containsExactly(1, 2, 1);
+  }
+
+  @Test
+  void shouldRefuseArgumentsOnTheCommandLine() {
+    var anArgument = new String[] {extract.toString()};
+
+    assertThatThrownBy(() -> StageUnits.main(anArgument))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessage(LoadUnits.NO_ARGUMENTS);
   }
 
   private List<Integer> stagedRows() {
