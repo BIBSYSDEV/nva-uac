@@ -1,0 +1,120 @@
+package no.sikt.nva.uac.migration.organisation;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import no.sikt.nva.uac.persistence.MigratedDatabase;
+import org.jooq.DSLContext;
+import org.jooq.SQLDialect;
+import org.jooq.impl.DSL;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class StageUnitsTest {
+
+  private static final String UIO = "185.90.0.0";
+  private static final String FACULTY = "185.15.0.0";
+  private static final String UNITS = "unit.csv";
+  private static final String NAMES = "unit_name.csv";
+  private static final String PARTS = "unit_part.csv";
+  private static final String UNIT_HEADER = "identifier,parent_identifier,acronym";
+  private static final String NAME_HEADER = "identifier,language,text";
+  private static final PrintStream DISCARDED =
+      new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8);
+
+  private static MigratedDatabase database;
+  @TempDir private Path extract;
+  private DSLContext sql;
+
+  @BeforeAll
+  static void startDatabase() {
+    database = MigratedDatabase.start();
+  }
+
+  @AfterAll
+  static void stopDatabase() {
+    database.close();
+  }
+
+  @BeforeEach
+  void stageAnExtractOfTwoUnits() throws IOException {
+    sql = DSL.using(database.dataSource(), SQLDialect.POSTGRES);
+    write(UNITS, UNIT_HEADER, UIO + ",,UIO", FACULTY + "," + UIO + ",");
+    write(NAMES, NAME_HEADER, UIO + ",nb,Universitetet i Oslo", FACULTY + ",nb,Et fakultet");
+    write(PARTS, "parent_identifier,child_identifier", UIO + "," + FACULTY);
+    StageUnits.run(sql, extract, DISCARDED);
+  }
+
+  @Test
+  void shouldStageTheRowsOfTheThreeFiles() {
+    assertThat(stagedRows()).containsExactly(2, 2, 1);
+  }
+
+  @Test
+  void shouldStageAMissingValueAsNull() {
+    assertThat(sql.fetchCount(StagedUnits.UNIT, StagedUnits.PARENT_IDENTIFIER.isNull()))
+        .isEqualTo(1);
+  }
+
+  @Test
+  void shouldReplaceWhatWasStagedBefore() throws IOException {
+    write(UNITS, UNIT_HEADER, UIO + ",,");
+
+    StageUnits.run(sql, extract, DISCARDED);
+
+    assertThat(stagedRows()).containsExactly(1, 2, 1);
+  }
+
+  @Test
+  void shouldRefuseARowTheStagingTableRefuses() throws IOException {
+    write(NAMES, NAME_HEADER, UIO + ",nb,");
+
+    assertThatThrownBy(() -> StageUnits.run(sql, extract, DISCARDED))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessage(StageUnits.ROWS_REFUSED + ": " + NAMES);
+  }
+
+  @Test
+  void shouldPrintWhyNothingWasStaged() throws IOException {
+    write(PARTS, "child_identifier,parent_identifier", FACULTY + "," + UIO);
+    var output = new ByteArrayOutputStream();
+    var report = new PrintStream(output, true, StandardCharsets.UTF_8);
+
+    var refusal = catchThrowable(() -> StageUnits.run(sql, extract, report));
+
+    assertThat(output.toString(StandardCharsets.UTF_8))
+        .contains(StageUnits.NOT_STAGED + ": " + refusal.getMessage());
+  }
+
+  @Test
+  void shouldKeepWhatWasStagedWhenALaterFileIsRefused() throws IOException {
+    write(UNITS, UNIT_HEADER, UIO + ",,");
+    write(PARTS, "child_identifier,parent_identifier", FACULTY + "," + UIO);
+
+    var refusal = catchThrowable(() -> StageUnits.run(sql, extract, DISCARDED));
+
+    assertThat(stagedRows()).as("after %s", refusal).containsExactly(2, 2, 1);
+  }
+
+  private List<Integer> stagedRows() {
+    return List.of(
+        sql.fetchCount(StagedUnits.UNIT),
+        sql.fetchCount(StagedUnits.UNIT_NAME),
+        sql.fetchCount(StagedUnits.UNIT_PART));
+  }
+
+  private void write(String file, String... rows) throws IOException {
+    Files.write(extract.resolve(file), List.of(rows));
+  }
+}
