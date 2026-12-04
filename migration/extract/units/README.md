@@ -42,6 +42,9 @@ Everything comes from the table `FRIDA.STED`.
 
 ## Counts, 3 December 2026
 
+The counts are from Cristin's test database, which every environment except prod takes its
+extract from (NP-52597).
+
 | File | Rows expected |
 | --- | --- |
 | `unit.csv` | 33 228, of which 29 119 are roots without a parent |
@@ -56,6 +59,7 @@ other blank characters alone would give a few rows less.
 
 1. Run each query in IntelliJ's database tool and export the whole result (Export Data) in the
    format **CSV** to a file named after the query (`unit.csv` and so on), all in one directory.
+   Git ignores CSV files under `migration/extract/`.
 2. Tick **Add column header** in the export dialog. The format has no header row by default, and
    the staging refuses a file without one.
 3. Leave the format CSV at its defaults: comma, an empty field for `NULL`, quotes when needed and
