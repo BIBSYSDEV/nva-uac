@@ -60,7 +60,7 @@ public record ExtractFile(String name, List<String> columns) {
         var csv = new CSVReader(reader, ',', '"', CSVParser.NULL_CHARACTER, 0, false, false)) {
       return csv.readAll();
     } catch (IOException exception) {
-      throw new UncheckedIOException(exception);
+      throw new UncheckedIOException(file.toString(), exception);
     }
   }
 

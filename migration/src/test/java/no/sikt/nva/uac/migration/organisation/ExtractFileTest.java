@@ -89,6 +89,15 @@ class ExtractFileTest {
         .hasMessageContaining(NAME);
   }
 
+  @Test
+  void shouldNameTheFileThatIsNotUtf8() throws IOException {
+    Files.write(directory.resolve(NAME), new byte[] {(byte) 0xff, (byte) 0xfe, 'a'});
+
+    assertThatThrownBy(() -> NAMES.rowsIn(directory))
+        .isInstanceOf(UncheckedIOException.class)
+        .hasMessageContaining(NAME);
+  }
+
   private void write(String... rows) throws IOException {
     Files.write(directory.resolve(NAME), List.of(rows));
   }
