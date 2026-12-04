@@ -21,7 +21,8 @@ The files are `unit.csv`, `unit_name.csv` and `unit_part.csv`: UTF-8, comma-sepa
 row naming the table's columns in order, an empty field where a value is missing, and double
 quotes around a field that needs them. `./gradlew :migration:stageUnits`, with the connection
 variables below and `MIGRATION_EXTRACT` naming the directory that holds the files, replaces what
-is staged with their rows, in one transaction.
+is staged with their rows, in one transaction. Give the directory by its absolute path: the task
+runs in `migration/`.
 
 `./gradlew :migration:loadUnits`, with `MIGRATION_URL`, `MIGRATION_USER` and
 `MIGRATION_PASSWORD` set in the environment, runs one rehearsal step: print the reconciliation of
