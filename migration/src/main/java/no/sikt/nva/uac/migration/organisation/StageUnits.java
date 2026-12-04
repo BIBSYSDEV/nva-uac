@@ -1,0 +1,85 @@
+package no.sikt.nva.uac.migration.organisation;
+
+import java.io.IOException;
+import java.io.PrintStream;
+import java.io.UncheckedIOException;
+import java.nio.file.Path;
+import java.util.List;
+import org.jooq.DSLContext;
+import org.jooq.Field;
+import org.jooq.Table;
+import org.jooq.impl.DSL;
+
+/**
+ * Fills the staging tables from the extract: one {@link ExtractFile} per table, named after it
+ * ({@code unit.csv}, {@code unit_name.csv}, {@code unit_part.csv}), with the table's columns. What
+ * staging held is replaced in one transaction, so staging is either the files or what it was.
+ */
+public final class StageUnits {
+
+  public static final String ROWS_REFUSED = "The staging table refused the rows";
+
+  private static final int ROWS_PER_BATCH = 1000;
+  private static final List<Staged> TABLES =
+      List.of(
+          new Staged(
+              StagedUnits.UNIT,
+              List.of(StagedUnits.IDENTIFIER, StagedUnits.PARENT_IDENTIFIER, StagedUnits.ACRONYM)),
+          new Staged(
+              StagedUnits.UNIT_NAME,
+              List.of(StagedUnits.IDENTIFIER, StagedUnits.LANGUAGE, StagedUnits.TEXT)),
+          new Staged(
+              StagedUnits.UNIT_PART, List.of(StagedUnits.LISTED_PARENT, StagedUnits.LISTED_CHILD)));
+
+  private StageUnits() {
+    // NO-OP
+  }
+
+  /**
+   * Replaces what is staged with the rows of the three files, and prints the count of each.
+   *
+   * @return the number of rows staged
+   * @throws IllegalArgumentException if a file is not an {@link ExtractFile} of its table, or the
+   *     table refuses a row
+   * @throws UncheckedIOException if a file is missing or cannot be read
+   */
+  public static int run(DSLContext sql, Path directory, PrintStream out) {
+    StagedUnits.createIn(sql);
+    out.println("# Staged: units");
+    out.println();
+    var staged =
+        sql.transactionResult(transaction ->
+            TABLES.stream()
+                .mapToInt(table -> table.replaceFrom(directory, DSL.using(transaction), out))
+                .sum());
+    out.println();
+    return staged;
+  }
+
+  private record Staged(Table<?> table, List<Field<String>> columns) {
+
+    private int replaceFrom(Path directory, DSLContext sql, PrintStream out) {
+      var file =
+          new ExtractFile(table.getName() + ".csv", columns.stream().map(Field::getName).toList());
+      var rows = file.rowsIn(directory);
+      sql.deleteFrom(table).execute();
+      try {
+        var loaded =
+            sql.loadInto(table)
+                .batchAfter(ROWS_PER_BATCH)
+                .loadArrays(rows.stream())
+                .fields(columns)
+                .execute();
+        if (!loaded.errors().isEmpty()) {
+          throw new IllegalArgumentException(
+              "%s: %s".formatted(ROWS_REFUSED, file.name()),
+              loaded.errors().getFirst().exception());
+        }
+      } catch (IOException exception) {
+        throw new UncheckedIOException(exception);
+      }
+      out.println("- %d rows from %s".formatted(rows.size(), file.name()));
+      return rows.size();
+    }
+  }
+}
