@@ -18,6 +18,7 @@ import org.jooq.impl.DSL;
 public final class StageUnits {
 
   public static final String ROWS_REFUSED = "The staging table refused the rows";
+  public static final String NOT_STAGED = "Not staged";
 
   private static final int ROWS_PER_BATCH = 1000;
   private static final List<Staged> TABLES =
@@ -36,7 +37,8 @@ public final class StageUnits {
   }
 
   /**
-   * Replaces what is staged with the rows of the three files, and prints the count of each.
+   * Replaces what is staged with the rows of the three files, and prints the count of each, or why
+   * nothing was staged.
    *
    * @return the number of rows staged
    * @throws IllegalArgumentException if a file is not an {@link ExtractFile} of its table, or the
@@ -47,13 +49,19 @@ public final class StageUnits {
     StagedUnits.createIn(sql);
     out.println("# Staged: units");
     out.println();
-    var staged =
-        sql.transactionResult(transaction ->
-            TABLES.stream()
-                .mapToInt(table -> table.replaceFrom(directory, DSL.using(transaction), out))
-                .sum());
-    out.println();
-    return staged;
+    try {
+      var staged =
+          sql.transactionResult(transaction ->
+              TABLES.stream()
+                  .mapToInt(table -> table.replaceFrom(directory, DSL.using(transaction), out))
+                  .sum());
+      out.println();
+      return staged;
+    } catch (IllegalArgumentException | UncheckedIOException refusal) {
+      out.println();
+      out.println("%s: %s".formatted(NOT_STAGED, refusal.getMessage()));
+      throw refusal;
+    }
   }
 
   private record Staged(Table<?> table, List<Field<String>> columns) {
