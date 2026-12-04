@@ -1,11 +1,15 @@
+import json
+import tempfile
 import unittest
 import urllib.error
+from pathlib import Path
 from unittest import mock
 
 import measure
 
 A_FUNCTION = {
     "FunctionName": "nva-uac-dev-Function-ABC123",
+    "FunctionArn": "arn:aws:lambda:eu-west-1:000000000000:function:nva-uac-dev-Function-ABC123",
     "LoggingConfig": {"LogGroup": "nva-uac-dev-FunctionLogGroup-XYZ"},
 }
 ANOTHER_FUNCTION = {"FunctionName": "nva-uac-dev-Other-DEF456"}
@@ -13,6 +17,17 @@ LISTED_FUNCTIONS = {"Functions": [A_FUNCTION, ANOTHER_FUNCTION]}
 BASE_URL = "https://example.invalid"
 PATH = "/organisations/185.90.0.0"
 TOKEN = "token"
+STACK = "nva-uac-dev"
+RESTORED = {"durationMs": 150.0, "billedDurationMs": 450, "restoreDurationMs": 400.0}
+WARM = {"durationMs": 4.0, "billedDurationMs": 4}
+INITIALISED = {"durationMs": 100.0, "initDurationMs": 2500.0}
+REPORTS = [RESTORED, WARM, INITIALISED]
+LOGGED = {
+    "events": [
+        {"message": json.dumps({"type": "platform.report", "record": {"requestId": "1", "metrics": metrics}})}
+        for metrics in REPORTS
+    ]
+}
 
 
 class PercentileTest(unittest.TestCase):
@@ -113,6 +128,130 @@ class FunctionResolutionTest(unittest.TestCase):
         log_group = measure.log_group_of(ANOTHER_FUNCTION)
 
         self.assertEqual(log_group, "/aws/lambda/nva-uac-dev-Other-DEF456")
+
+
+class ApiNameTest(unittest.TestCase):
+
+    def test_should_take_the_api_name_from_the_stack_tag(self):
+        tags = {"Tags": {measure.STACK_NAME_TAG: STACK}}
+
+        with mock.patch.object(measure, "aws", return_value=tags):
+            name = measure.api_name_of(A_FUNCTION)
+
+        self.assertEqual(name, STACK)
+
+    def test_should_refuse_a_function_without_the_stack_tag(self):
+        with mock.patch.object(measure, "aws", return_value={"Tags": {}}):
+            with self.assertRaises(SystemExit):
+                measure.api_name_of(A_FUNCTION)
+
+    def test_should_point_to_the_argument_when_the_tags_cannot_be_read(self):
+        denied = measure.subprocess.CalledProcessError(254, "aws", stderr="AccessDenied")
+
+        with mock.patch.object(measure, "aws", side_effect=denied):
+            with self.assertRaises(SystemExit) as refusal:
+                measure.api_name_of(A_FUNCTION)
+
+        self.assertIn("--api-name", str(refusal.exception))
+
+
+class LogReportsTest(unittest.TestCase):
+
+    def test_should_read_the_metrics_of_every_reported_invocation(self):
+        with mock.patch.object(measure, "aws", return_value=LOGGED) as aws:
+            reports = measure.reports_from_logs("group", 1)
+
+        self.assertEqual(reports, REPORTS)
+        self.assertIn(measure.REPORT_FILTER, aws.call_args.args)
+
+    def test_should_count_a_cold_start_as_the_restore_plus_the_invocation_it_was_for(self):
+        cold = measure.cold_starts(REPORTS)
+
+        self.assertEqual(cold["cold start"]["p95"], 550.0)
+        self.assertEqual(cold["restore"]["p95"], 400.0)
+        self.assertEqual(cold["first invocation"]["p95"], 150.0)
+
+
+class GatewayLatencyTest(unittest.TestCase):
+
+    def test_should_ask_for_the_metric_it_is_given(self):
+        measured = {"Datapoints": [{"ExtendedStatistics": {"p95": 40.0}}]}
+
+        with mock.patch.object(measure, "aws", return_value=measured) as aws:
+            result = measure.gateway_latency("Latency", STACK, "Prod", 1)
+
+        self.assertEqual(result, {"p95": 40.0})
+        self.assertIn("Latency", aws.call_args.args)
+
+    def test_should_return_nothing_without_datapoints(self):
+        with mock.patch.object(measure, "aws", return_value={"Datapoints": []}):
+            result = measure.gateway_latency("IntegrationLatency", STACK, "Prod", 1)
+
+        self.assertEqual(result, {})
+
+
+class ReportTest(unittest.TestCase):
+
+    def test_should_say_no_data_in_every_row_where_nothing_was_measured(self):
+        nothing = measure.summarise([])
+        gateway = {"Latency": {}, "IntegrationLatency": {}}
+
+        rows = self.rows_of_a_report(measure.cold_starts([]), nothing, gateway)
+
+        self.assertEqual(rows[1], f"| Warm p50 / p99 / max | {measure.NO_DATA} |")
+        self.assertEqual(rows[2], f"| Gateway latency p50 / p95 / p99 | {measure.NO_DATA} |")
+        self.assertEqual(rows[5], f"| SnapStart restore p95 | {measure.NO_DATA} |")
+        self.assertEqual(rows[6], f"| First invocation after a restore, p95 | {measure.NO_DATA} |")
+
+    def test_should_put_each_measure_in_its_own_row(self):
+        warm = measure.summarise([10.0, 20.0, 30.0])
+        gateway = {
+            "Latency": {"p50": 11.0, "p95": 12.0, "p99": 13.0},
+            "IntegrationLatency": {"p50": 1.0, "p95": 2.0, "p99": 3.0},
+        }
+
+        rows = self.rows_of_a_report(measure.cold_starts(REPORTS), warm, gateway)
+
+        self.assertEqual(rows[2], "| Gateway latency p50 / p95 / p99 | 11 / 12 / 13 ms |")
+        self.assertEqual(rows[3], "| Gateway integration latency p50 / p95 / p99 | 1 / 2 / 3 ms |")
+        self.assertIn("550 ms, budget 1000 ms, within (1 restores)", rows[4])
+        self.assertEqual(rows[5], "| SnapStart restore p95 | 400 ms |")
+        self.assertEqual(rows[6], "| First invocation after a restore, p95 | 150 ms |")
+        self.assertEqual(rows[7], "| Cold init p95, without SnapStart | 2500 ms (1 inits) |")
+
+    @staticmethod
+    def rows_of_a_report(cold, warm, gateway):
+        """The table rows of a written report, without the two header rows."""
+        arguments = mock.Mock(base_url=BASE_URL, path=PATH, requests=3, hours=1)
+        with tempfile.TemporaryDirectory() as directory:
+            report = Path(directory) / "report.md"
+            measure.write_report(report, arguments, "function", cold, warm, {200: 3}, gateway)
+            lines = report.read_text(encoding="utf-8").splitlines()
+        return [line for line in lines if line.startswith("|")][2:]
+
+
+class MainTest(unittest.TestCase):
+
+    def test_should_not_read_the_tags_when_the_api_name_is_given(self):
+        asked = []
+
+        def answer(*arguments):
+            asked.append(arguments[:2])
+            return LISTED_FUNCTIONS if arguments[:2] == ("lambda", "list-functions") else {}
+
+        with tempfile.TemporaryDirectory() as directory:
+            command = [
+                "measure.py", "--base-url", BASE_URL, "--function", A_FUNCTION["FunctionName"],
+                "--api-name", STACK, "--token", TOKEN, "--report", str(Path(directory) / "report.md"),
+            ]
+            with mock.patch.object(measure.sys, "argv", command), \
+                    mock.patch.object(measure, "aws", side_effect=answer), \
+                    mock.patch.object(measure, "warm_latencies", return_value=([10.0], {200: 1})), \
+                    mock.patch("builtins.print"):
+                exit_code = measure.main()
+
+        self.assertEqual(exit_code, measure.EXIT_PASSED)
+        self.assertNotIn(("lambda", "list-tags"), asked)
 
 
 class TokenTest(unittest.TestCase):

@@ -1,15 +1,14 @@
 # fitness
 
 The fitness tests of PLAN.md section 8, run against a deployed stack: warm latency client-side,
-the gateway's integration latency, and SnapStart restore and cold-init durations read from the
+the gateway's latency and integration latency, and cold starts read from the reports in the
 function's logs. The script needs only Python 3 and the AWS CLI with credentials for the account.
 
 ```
 export UAC_TOKEN="$(...)"
 python3 -I fitness/measure.py \
   --base-url https://api.dev.nva.aws.unit.no/uac \
-  --function nva-uac-dev-ApiFunction \
-  --api-name <the application stack's name>
+  --function nva-uac-dev-ApiFunction
 ```
 
 - **Token.** Read from `UAC_TOKEN`, so it stays out of the process list and shell history;
@@ -21,26 +20,35 @@ python3 -I fitness/measure.py \
   the script lists the functions and refuses an ambiguous prefix.
 - **Log group.** Not an argument: the script reads it from the function's logging
   configuration, which the stack sets explicitly, and falls back to the Lambda default.
+- **API name.** Not needed either: the REST API is named after its stack, and the script reads
+  the stack's name from the function's `aws:cloudformation:stack-name` tag. `--api-name`
+  overrides it.
 
 It writes `results/<date>.md`, resolved relative to the script, with each measure against its
 budget, and exits non-zero when the gate fails: the warm p95 over budget, no samples, any
 response status outside 200 and 404, or any connection error or timeout. Results are committed,
 so the numbers that settle D10 in the Phase 0 record are in the repository.
 
-The gateway integration latency is measured over one CloudWatch period spanning the whole
-window, so it covers the same hours the header states.
+The gateway's integration latency runs from the gateway passing a request on until the response
+is back, a restore included; its latency adds the gateway's own time. Each is measured over one
+CloudWatch period spanning the whole window, so both cover the same hours the header states, and
+all traffic in them, not only the warm requests of this run. A measure with nothing to show says
+"no data".
 
 Until the first rehearsal migration has loaded data, the default path answers 404; that still
 exercises token validation, routing and the database round trip, so the figures are meaningful,
 if slightly optimistic. Re-run against real identifiers once data is there.
 
-To measure cold starts deliberately, publish a new version or change an environment variable so
-new execution environments are created, send a burst of parallel requests, then run the script;
-restores appear as `Restore Duration` in the REPORT lines, inits without SnapStart as
-`Init Duration`.
+A cold start with SnapStart is the restore plus the invocation it was for, which carries what
+the function sets up on its first request. The function logs in JSON, so both are in that
+invocation's `platform.report` event, as `restoreDurationMs` and `durationMs`; the report gives
+their sum against the cold start budget, and each on its own. To measure cold starts
+deliberately, deploy so a new version is published, since the API invokes the alias `live`, send
+a burst of parallel requests, then run the script. An `initDurationMs` is a cold start without
+SnapStart, which the alias never has.
 
-The unit tests of the gate, the error counting and the function resolution run with the
-standard library:
+The unit tests of the gate, the error counting, the function resolution, the log parsing and
+the report run with the standard library:
 
 ```
 python3 -I -m unittest discover -s fitness
