@@ -14,9 +14,16 @@ dependencies {
     testRuntimeOnly(nvaCatalog.junit.platform.launcher)
 }
 
-// The rehearsal step for units, run by the pipeline inside the data tier's VPC. The step reads
-// MIGRATION_URL, MIGRATION_USER and MIGRATION_PASSWORD from its own environment, so nothing
+// The rehearsal steps for units, run by the pipeline inside the data tier's VPC. The steps read
+// MIGRATION_URL, MIGRATION_USER and MIGRATION_PASSWORD from their own environment, so nothing
 // about the connection appears on a command line or in Gradle's output
+tasks.register('stageUnits', JavaExec) {
+    group = 'migration'
+    description = 'Replaces what is staged with the CSV files in the directory MIGRATION_EXTRACT names'
+    mainClass = 'no.sikt.nva.uac.migration.organisation.StageUnits'
+    classpath = sourceSets.main.runtimeClasspath
+}
+
 tasks.register('loadUnits', JavaExec) {
     group = 'migration'
     description = 'Loads staged units into the real tables, reconciles, and fails unless clean'

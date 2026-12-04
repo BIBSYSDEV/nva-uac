@@ -3,6 +3,7 @@ package no.sikt.nva.uac.migration.organisation;
 import java.io.PrintStream;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import org.jooq.DSLContext;
 import org.jooq.SQLDialect;
@@ -54,12 +55,16 @@ public final class LoadUnits {
    */
   public static UnitReconciliationReport connectAndRun(
       Map<String, String> environment, PrintStream out) {
+    return connected(environment, sql -> run(sql, out));
+  }
+
+  static <T> T connected(Map<String, String> environment, Function<DSLContext, T> step) {
     try (var connection =
         DSL.using(
             required(environment, URL_VARIABLE),
             required(environment, USER_VARIABLE),
             required(environment, PASSWORD_VARIABLE))) {
-      return run(DSL.using(connection.configuration().derive(SQLDialect.POSTGRES)), out);
+      return step.apply(DSL.using(connection.configuration().derive(SQLDialect.POSTGRES)));
     }
   }
 
@@ -90,7 +95,7 @@ public final class LoadUnits {
     return report;
   }
 
-  private static String required(Map<String, String> environment, String variable) {
+  static String required(Map<String, String> environment, String variable) {
     return Optional.ofNullable(environment.get(variable))
         .filter(Predicate.not(String::isBlank))
         .orElseThrow(() -> new IllegalArgumentException(MISSING_VARIABLE + ": " + variable));

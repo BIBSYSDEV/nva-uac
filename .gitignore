@@ -64,3 +64,6 @@ __pycache__/
 
 ### Pipeline bundles ###
 migration-source.zip
+
+# Extract files fetched for a local run of the rehearsal
+/extract/

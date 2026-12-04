@@ -242,6 +242,9 @@ Resources:
         Type: LINUX_CONTAINER
         ComputeType: BUILD_GENERAL1_SMALL
         Image: aws/codebuild/standard:8.0
+        EnvironmentVariables:
+          - Name: EXTRACT_LOCATION
+            Value: !Sub "s3://${MigrationSourceBucket}/nva-uac/extract"
       VpcConfig:
         VpcId: !Ref VpcId
         Subnets: !Ref PrivateSubnetIds
