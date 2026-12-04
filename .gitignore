@@ -65,5 +65,6 @@ __pycache__/
 ### Pipeline bundles ###
 migration-source.zip
 
-# Extract files fetched for a local run of the rehearsal
+# Extract files: fetched for a local run of the rehearsal, or exported next to the queries
 /extract/
+/migration/extract/**/*.csv
