@@ -3,8 +3,9 @@
 The rehearsed migration from Cristin (D2), in two halves.
 
 1. **Extract**: Cristin's database into the `staging` schema of the target database, with
-   standard SQL tools. The extract is one CSV file per staging table, and `StageUnits` reads
-   the files into the tables.
+   standard SQL tools. The queries in `extract/units/`, run against Cristin's database, produce
+   one CSV file per staging table, and `StageUnits` reads the files into the tables. The mapping
+   from Cristin's schema is in `extract/units/README.md`.
 2. **Load**: `staging` into the real tables. Every staged row is turned into a domain value
    first, so a load that completes has only inserted what the domain accepts, and a
    reconciliation report proves the counts and the hierarchy afterwards.
