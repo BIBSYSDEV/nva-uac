@@ -53,7 +53,8 @@ extract from (NP-52597).
 
 Every unit is reached from a root, and the hierarchy is six levels deep. 323 units have an
 acronym of spaces only. The counts were made with `TRIM`, which removes spaces only; values of
-other blank characters alone would give a few rows less.
+other blank characters alone would give a few rows less. The test database changes: the extract
+of 7 December 2026 held 33 235 units and 50 051 names.
 
 ## Making the files
 
@@ -77,23 +78,14 @@ other blank characters alone would give a few rows less.
 
 ## Open questions
 
-- **Spaces and control characters in the values.** It is not known whether names and acronyms
-  have spaces first or last, or line breaks and tabs inside, nor whether the Cristin API tidies
-  them today. This query gives counts only:
-
-  ```sql
-  SELECT SUM(CASE WHEN stedakronym <> TRIM(stedakronym) THEN 1 ELSE 0 END)           AS acronym,
-         SUM(CASE WHEN stednavn_bokmal <> TRIM(stednavn_bokmal) THEN 1 ELSE 0 END)   AS bokmal,
-         SUM(CASE WHEN stednavn_nynorsk <> TRIM(stednavn_nynorsk) THEN 1 ELSE 0 END) AS nynorsk,
-         SUM(CASE WHEN stednavn_engelsk <> TRIM(stednavn_engelsk) THEN 1 ELSE 0 END) AS english,
-         SUM(CASE
-                 WHEN REGEXP_LIKE(stedakronym || stednavn_bokmal || stednavn_nynorsk
-                                      || stednavn_engelsk, '[[:cntrl:]]')
-                     THEN 1
-                 ELSE 0 END)                                                         AS control
-  FROM frida.sted;
-  ```
+- **Whether to tidy the values.** In the extract of 7 December 2026, 218 names and 12 acronyms
+  have blank characters first or last, some of them no-break spaces; one name ends in a tab, one
+  name and one acronym end in a line break, and 115 names hold two spaces in a row. The Cristin
+  API returns them like that today, and nva-cristin-service passes them on, so copying them as
+  they are changes nothing for NVA. Tidying them is a choice about data quality, still to be
+  made.
 
 - **Closed units and successors.** 551 units are marked as not in use, and 64 have expired but
-  are still in use. Whether nva-uac shows them as the Cristin API does today, and whether the
-  successor joins the model, is decided in Phase 1.
+  are still in use. `active` and `replacedBy` on a unit are proposed for Phase 1. What active
+  means is open, since Cristin's end date and status flags disagree, and so is how the Cristin
+  API treats closed units today.
