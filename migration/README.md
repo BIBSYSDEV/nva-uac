@@ -10,6 +10,25 @@ The rehearsed migration from Cristin (D2), in two halves.
    first, so a load that completes has only inserted what the domain accepts, and a
    reconciliation report proves the counts and the hierarchy afterwards.
 
+## One rehearsal, from Cristin to the real tables
+
+1. **Extract, by hand.** The three queries in `extract/units/` are run against Cristin's
+   database and exported to `unit.csv`, `unit_name.csv` and `unit_part.csv`.
+2. **Upload.** The files are copied to `nva-uac/extract/units/` in the pipeline's bucket.
+   Cristin's database is reached from a developer's machine and the target database only from
+   inside the VPC; the bucket is where the two meet.
+3. **Stage.** The rehearsal project fetches the files. `ExtractFile` checks each one, and
+   `StageUnits` replaces what the staging tables held, all three files or nothing.
+4. **Load.** `LoadUnits` reconciles what is staged, loads it into the real tables through the
+   domain, and reconciles again.
+5. **Report.** Both steps write to `rehearsal-units.md`, kept as the build's artefact. The
+   rehearsal fails unless the report is clean.
+
+The staging tables hold the extract untouched, so what was sent can be compared with what was
+loaded. The real tables must be empty before a rehearsal, and nothing empties them yet.
+
+## The parts
+
 `src/main/resources/staging/units.sql` creates the staging tables: `unit` with each unit's own
 claim of a parent, `unit_name`, and `unit_part` with each parent's listing of its parts, which
 Cristin serves from a different field. `UnitLoader` loads units and their names in one
