@@ -1,7 +1,7 @@
 import json
 import tempfile
+import time
 import unittest
-import urllib.error
 from pathlib import Path
 from unittest import mock
 
@@ -22,12 +22,15 @@ RESTORED = {"durationMs": 150.0, "billedDurationMs": 450, "restoreDurationMs": 4
 WARM = {"durationMs": 4.0, "billedDurationMs": 4}
 INITIALISED = {"durationMs": 100.0, "initDurationMs": 2500.0}
 REPORTS = [RESTORED, WARM, INITIALISED]
-LOGGED = {
-    "events": [
-        {"message": json.dumps({"type": "platform.report", "record": {"requestId": "1", "metrics": metrics}})}
-        for metrics in REPORTS
-    ]
-}
+LOGGED_AT = 5000
+
+
+def logged(metrics, timestamp=LOGGED_AT):
+    message = json.dumps({"type": "platform.report", "record": {"requestId": "1", "metrics": metrics}})
+    return {"timestamp": timestamp, "message": message}
+
+
+LOGGED = {"events": [logged(metrics) for metrics in REPORTS]}
 
 
 class PercentileTest(unittest.TestCase):
@@ -88,22 +91,25 @@ class GateTest(unittest.TestCase):
 class WarmLatenciesTest(unittest.TestCase):
 
     def test_should_count_connection_failures_as_errors_without_a_latency(self):
-        failures = [urllib.error.URLError("unreachable"), TimeoutError()]
+        connection = mock.Mock()
+        connection.request.side_effect = [OSError("unreachable"), TimeoutError()]
 
-        with mock.patch.object(measure.urllib.request, "urlopen", side_effect=failures):
+        with mock.patch.object(measure.http.client, "HTTPSConnection", return_value=connection):
             latencies, statuses = measure.warm_latencies(BASE_URL, PATH, TOKEN, 2)
 
         self.assertEqual(latencies, [])
         self.assertEqual(statuses, {measure.CONNECTION_ERROR_STATUS: 2})
 
-    def test_should_count_http_errors_by_status(self):
-        error = urllib.error.HTTPError(BASE_URL + PATH, 401, "Unauthorized", {}, None)
+    def test_should_count_responses_by_status_over_one_connection(self):
+        connection = mock.Mock()
+        connection.getresponse.return_value = mock.Mock(status=401)
 
-        with mock.patch.object(measure.urllib.request, "urlopen", side_effect=error):
+        with mock.patch.object(measure.http.client, "HTTPSConnection", return_value=connection) as opened:
             latencies, statuses = measure.warm_latencies(BASE_URL, PATH, TOKEN, 3)
 
         self.assertEqual(len(latencies), 3)
         self.assertEqual(statuses, {401: 3})
+        self.assertEqual(opened.call_count, 1)
 
 
 class FunctionResolutionTest(unittest.TestCase):
@@ -161,8 +167,21 @@ class LogReportsTest(unittest.TestCase):
         with mock.patch.object(measure, "aws", return_value=LOGGED) as aws:
             reports = measure.reports_from_logs("group", 1)
 
-        self.assertEqual(reports, REPORTS)
+        self.assertEqual(reports, [{**metrics, measure.LOGGED_AT: LOGGED_AT} for metrics in REPORTS])
         self.assertIn(measure.REPORT_FILTER, aws.call_args.args)
+
+    def test_should_take_the_warm_invocations_of_the_run_only(self):
+        during, before = 150, 50
+        reports = [
+            {**WARM, measure.LOGGED_AT: during},
+            {**RESTORED, measure.LOGGED_AT: during},
+            {**INITIALISED, measure.LOGGED_AT: during},
+            {"durationMs": 9.0, measure.LOGGED_AT: before},
+        ]
+
+        durations = measure.warm_invocations(reports, 100, 200)
+
+        self.assertEqual(durations, [WARM["durationMs"]])
 
     def test_should_count_a_cold_start_as_the_restore_plus_the_invocation_it_was_for(self):
         cold = measure.cold_starts(REPORTS)
@@ -198,10 +217,11 @@ class ReportTest(unittest.TestCase):
 
         rows = self.rows_of_a_report(measure.cold_starts([]), nothing, gateway)
 
-        self.assertEqual(rows[1], f"| Warm p50 / p99 / max | {measure.NO_DATA} |")
-        self.assertEqual(rows[2], f"| Gateway latency p50 / p95 / p99 | {measure.NO_DATA} |")
-        self.assertEqual(rows[5], f"| SnapStart restore p95 | {measure.NO_DATA} |")
-        self.assertEqual(rows[6], f"| First invocation after a restore, p95 | {measure.NO_DATA} |")
+        self.assertEqual(rows[1], f"| Warm p50 / p99 / max, in the function | {measure.NO_DATA} |")
+        self.assertEqual(rows[2], f"| Warm p50 / p95 / p99, client-side over one connection | {measure.NO_DATA} |")
+        self.assertEqual(rows[3], f"| Gateway latency p50 / p95 / p99 | {measure.NO_DATA} |")
+        self.assertEqual(rows[6], f"| SnapStart restore p95 | {measure.NO_DATA} |")
+        self.assertEqual(rows[7], f"| First invocation after a restore, p95 | {measure.NO_DATA} |")
 
     def test_should_put_each_measure_in_its_own_row(self):
         warm = measure.summarise([10.0, 20.0, 30.0])
@@ -212,12 +232,14 @@ class ReportTest(unittest.TestCase):
 
         rows = self.rows_of_a_report(measure.cold_starts(REPORTS), warm, gateway)
 
-        self.assertEqual(rows[2], "| Gateway latency p50 / p95 / p99 | 11 / 12 / 13 ms |")
-        self.assertEqual(rows[3], "| Gateway integration latency p50 / p95 / p99 | 1 / 2 / 3 ms |")
-        self.assertIn("550 ms, budget 1000 ms, within (1 restores)", rows[4])
-        self.assertEqual(rows[5], "| SnapStart restore p95 | 400 ms |")
-        self.assertEqual(rows[6], "| First invocation after a restore, p95 | 150 ms |")
-        self.assertEqual(rows[7], "| Cold init p95, without SnapStart | 2500 ms (1 inits) |")
+        self.assertIn("30 ms, budget 50 ms, within (3 of 3 requests in the logs)", rows[0])
+        self.assertEqual(rows[2], "| Warm p50 / p95 / p99, client-side over one connection | 20 / 30 / 30 ms |")
+        self.assertEqual(rows[3], "| Gateway latency p50 / p95 / p99 | 11 / 12 / 13 ms |")
+        self.assertEqual(rows[4], "| Gateway integration latency p50 / p95 / p99 | 1 / 2 / 3 ms |")
+        self.assertIn("550 ms, budget 1000 ms, within (1 restores)", rows[5])
+        self.assertEqual(rows[6], "| SnapStart restore p95 | 400 ms |")
+        self.assertEqual(rows[7], "| First invocation after a restore, p95 | 150 ms |")
+        self.assertEqual(rows[8], "| Cold init p95, without SnapStart | 2500 ms (1 inits) |")
 
     @staticmethod
     def rows_of_a_report(cold, warm, gateway):
@@ -225,7 +247,7 @@ class ReportTest(unittest.TestCase):
         arguments = mock.Mock(base_url=BASE_URL, path=PATH, requests=3, hours=1)
         with tempfile.TemporaryDirectory() as directory:
             report = Path(directory) / "report.md"
-            measure.write_report(report, arguments, "function", cold, warm, {200: 3}, gateway)
+            measure.write_report(report, arguments, "function", cold, warm, warm, {200: 3}, gateway)
             lines = report.read_text(encoding="utf-8").splitlines()
         return [line for line in lines if line.startswith("|")][2:]
 
@@ -237,12 +259,15 @@ class MainTest(unittest.TestCase):
 
         def answer(*arguments):
             asked.append(arguments[:2])
+            if arguments[:2] == ("logs", "filter-log-events"):
+                return {"events": [logged(WARM, time.time() * measure.MILLISECONDS_PER_SECOND)]}
             return LISTED_FUNCTIONS if arguments[:2] == ("lambda", "list-functions") else {}
 
         with tempfile.TemporaryDirectory() as directory:
             command = [
                 "measure.py", "--base-url", BASE_URL, "--function", A_FUNCTION["FunctionName"],
-                "--api-name", STACK, "--token", TOKEN, "--report", str(Path(directory) / "report.md"),
+                "--api-name", STACK, "--token", TOKEN, "--settle", "0",
+                "--report", str(Path(directory) / "report.md"),
             ]
             with mock.patch.object(measure.sys, "argv", command), \
                     mock.patch.object(measure, "aws", side_effect=answer), \

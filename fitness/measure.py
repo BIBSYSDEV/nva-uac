@@ -9,14 +9,14 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import http.client
 import json
 import os
 import statistics
 import subprocess
 import sys
 import time
-import urllib.error
-import urllib.request
+import urllib.parse
 from pathlib import Path
 from typing import Union
 
@@ -32,6 +32,8 @@ REPORT_FILTER = '{ $.type = "platform.report" }'
 DURATION = "durationMs"
 RESTORE_DURATION = "restoreDurationMs"
 INIT_DURATION = "initDurationMs"
+LOGGED_AT = "loggedAt"
+RUN_MARGIN_MS = 2000
 STACK_NAME_TAG = "aws:cloudformation:stack-name"
 NO_DATA = "no data"
 DEFAULT_RESULTS_DIRECTORY = Path(__file__).resolve().parent / "results"
@@ -108,7 +110,10 @@ def reports_from_logs(log_group: str, hours: int) -> list[dict]:
         "logs", "filter-log-events", "--log-group-name", log_group,
         "--start-time", str(start), "--filter-pattern", REPORT_FILTER,
     ).get("events", [])
-    return [json.loads(event["message"]).get("record", {}).get("metrics", {}) for event in events]
+    return [
+        {**json.loads(event["message"]).get("record", {}).get("metrics", {}), LOGGED_AT: event["timestamp"]}
+        for event in events
+    ]
 
 
 def cold_starts(reports: list[dict]) -> dict[str, Summary]:
@@ -124,27 +129,38 @@ def cold_starts(reports: list[dict]) -> dict[str, Summary]:
     }
 
 
-def warm_latencies(base_url: str, path: str, token: str, requests: int) -> tuple[list[float], Statuses]:
-    """Latencies of the responses that arrived, and a count per status.
+def warm_invocations(reports: list[dict], started: float, ended: float) -> list[float]:
+    """The durations the function reported between two times, for invocations that needed no start."""
+    # A report is logged when its invocation ends, so the requests of a run are logged during it
+    return [
+        report[DURATION] for report in reports
+        if started <= report[LOGGED_AT] <= ended and RESTORE_DURATION not in report and INIT_DURATION not in report
+    ]
 
-    Connection failures and timeouts count under "error" and contribute no latency.
-    """
+
+def warm_latencies(base_url: str, path: str, token: str, requests: int) -> tuple[list[float], Statuses]:
+    """Client-side latencies of the responses that arrived over one connection, and a count per status."""
+    # One connection for the whole run, so only the first request pays for the TLS handshake.
+    # Connection failures and timeouts count under "error" and contribute no latency.
+    target = urllib.parse.urlsplit(base_url + path)
+    secure = target.scheme == "https"
+    connection = (http.client.HTTPSConnection if secure else http.client.HTTPConnection)(
+        target.netloc, timeout=REQUEST_TIMEOUT_SECONDS)
     latencies: list[float] = []
     statuses: Statuses = {}
     for _ in range(requests):
-        request = urllib.request.Request(base_url + path, headers={"Authorization": f"Bearer {token}"})
         started = time.perf_counter()
         try:
-            with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
-                status: int | str = response.status
-                response.read()
-        except urllib.error.HTTPError as error:
-            status = error.code
-        except (urllib.error.URLError, TimeoutError):
-            status = CONNECTION_ERROR_STATUS
-        if status != CONNECTION_ERROR_STATUS:
+            connection.request("GET", target.path, headers={"Authorization": f"Bearer {token}"})
+            response = connection.getresponse()
+            response.read()
+            status: int | str = response.status
             latencies.append((time.perf_counter() - started) * MILLISECONDS_PER_SECOND)
+        except (http.client.HTTPException, OSError):
+            status = CONNECTION_ERROR_STATUS
+            connection.close()
         statuses[status] = statuses.get(status, 0) + 1
+    connection.close()
     return latencies, statuses
 
 
@@ -190,7 +206,7 @@ def unexpected_statuses(statuses: Statuses) -> Statuses:
 
 
 def passes(warm: Summary, statuses: Statuses) -> bool:
-    """The gate: samples arrived, every status was expected, and the warm p95 is within budget."""
+    """The gate: the function reported the run, every status was expected, and its warm p95 is within budget."""
     if warm.get("count", 0) == 0 or unexpected_statuses(statuses):
         return False
     return warm["p95"] <= WARM_P95_BUDGET_MS
@@ -202,6 +218,7 @@ def write_report(
     function_name: str,
     cold: dict[str, Summary],
     warm: Summary,
+    client: Summary,
     statuses: Statuses,
     gateway: dict[str, dict[str, float]],
 ) -> None:
@@ -214,8 +231,10 @@ def write_report(
         "",
         "| Measure | Result |",
         "|---|---|",
-        f"| Warm p95, client-side | {verdict(warm.get('p95'), WARM_P95_BUDGET_MS)} |",
-        f"| Warm p50 / p99 / max | {milliseconds(warm.get('p50'), warm.get('p99'), warm.get('max'))} |",
+        f"| Warm p95, in the function | {verdict(warm.get('p95'), WARM_P95_BUDGET_MS)}"
+        f" ({warm.get('count', 0)} of {arguments.requests} requests in the logs) |",
+        f"| Warm p50 / p99 / max, in the function | {milliseconds(warm.get('p50'), warm.get('p99'), warm.get('max'))} |",
+        f"| Warm p50 / p95 / p99, client-side over one connection | {percentiles(client)} |",
         f"| Gateway latency p50 / p95 / p99 | {percentiles(gateway['Latency'])} |",
         f"| Gateway integration latency p50 / p95 / p99 | {percentiles(gateway['IntegrationLatency'])} |",
         f"| Cold start p95, restore plus first invocation | "
@@ -227,9 +246,12 @@ def write_report(
         f"| Gate | {'passed' if passes(warm, statuses) else 'FAILED'} |",
         "",
         "Budgets: PLAN.md section 8 (warm p95 under 50 ms for lookups by id) and the Phase 0 exit"
-        " criterion for cold start. The gate fails on any status outside"
+        " criterion for cold start. The warm budget is held against what the function reported for"
+        " the requests of this run, so the network between the script and the API does not count;"
+        " the client-side row shows it. The gate fails on any status outside"
         f" {sorted(EXPECTED_STATUSES)}, on connection errors, and on no samples. The gateway rows"
-        " cover all traffic in the window, cold starts included, not only the warm requests above.",
+        " cover all traffic in the window, cold starts included, and CloudWatch gets them minutes"
+        " late, so they can miss the requests of this run.",
     ]
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -252,24 +274,29 @@ def main() -> int:
     parser.add_argument("--stage", default="Prod", help="the REST API stage")
     parser.add_argument("--requests", type=int, default=200)
     parser.add_argument("--hours", type=int, default=24)
+    parser.add_argument("--settle", type=int, default=15, help="seconds to let the logs arrive before reading them")
     parser.add_argument("--report", type=Path, default=None, help=f"defaults to {DEFAULT_RESULTS_DIRECTORY}/<date>.md")
     arguments = parser.parse_args()
     token = token_from(arguments)
 
     function = resolve_function(arguments.function)
     api_name = arguments.api_name or api_name_of(function)
-    cold = cold_starts(reports_from_logs(log_group_of(function), arguments.hours))
+    started = time.time() * MILLISECONDS_PER_SECOND
     latencies, statuses = warm_latencies(arguments.base_url, arguments.path, token, arguments.requests)
-    warm = summarise(latencies)
+    ended = time.time() * MILLISECONDS_PER_SECOND + RUN_MARGIN_MS
+    time.sleep(arguments.settle)
+    reports = reports_from_logs(log_group_of(function), arguments.hours)
+    cold = cold_starts(reports)
+    warm = summarise(warm_invocations(reports, started, ended))
     gateway = {
         metric: gateway_latency(metric, api_name, arguments.stage, arguments.hours)
         for metric in ("Latency", "IntegrationLatency")
     }
 
     report = arguments.report or DEFAULT_RESULTS_DIRECTORY / f"{datetime.date.today().isoformat()}.md"
-    write_report(report, arguments, function["FunctionName"], cold, warm, statuses, gateway)
+    write_report(report, arguments, function["FunctionName"], cold, warm, summarise(latencies), statuses, gateway)
     print(f"Report written to {report}")
-    print(f"Warm p95: {verdict(warm.get('p95'), WARM_P95_BUDGET_MS)}")
+    print(f"Warm p95, in the function: {verdict(warm.get('p95'), WARM_P95_BUDGET_MS)}")
     print(f"Cold start p95: {verdict(cold['cold start'].get('p95'), COLD_START_P95_BUDGET_MS)}")
     print(f"Statuses: {json.dumps(statuses)}")
     return EXIT_PASSED if passes(warm, statuses) else EXIT_FAILED
