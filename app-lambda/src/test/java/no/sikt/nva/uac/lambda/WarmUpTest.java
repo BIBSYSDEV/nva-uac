@@ -18,10 +18,10 @@ import org.junit.jupiter.api.Test;
 class WarmUpTest {
 
   private static final Duration NO_PATIENCE = Duration.ZERO;
-  private static final FindUnit NO_UNIT = identifier -> Optional.empty();
+  private static final int NEVER = Integer.MAX_VALUE;
+  private static final int AT_ONCE = 0;
 
   private final List<Object> flushed = new ArrayList<>();
-  private final AtomicInteger counted = new AtomicInteger();
 
   @Test
   void shouldLookUpAnIdentifierNoUnitFromCristinCanHave() {
@@ -32,7 +32,7 @@ class WarmUpTest {
           return Optional.empty();
         };
 
-    new WarmUp().lookUpOnce(null, recording, poolClosingAfter(0));
+    new WarmUp().lookUpOnce(null, recording, poolWith(1, AT_ONCE));
 
     assertThat(asked).containsExactly(WarmUp.NEVER_A_UNIT);
   }
@@ -44,36 +44,50 @@ class WarmUpTest {
           throw new IllegalStateException("The database cannot be reached");
         };
 
-    new WarmUp().lookUpOnce(null, failing, poolClosingAfter(0));
+    new WarmUp().lookUpOnce(null, failing, poolWith(0, AT_ONCE));
 
     assertThat(flushed).containsExactly(FlushMode.ALL);
   }
 
   @Test
-  void shouldWaitUntilThePoolHasClosedItsConnections() {
-    var questionsBeforeItIsEmpty = 3;
+  void shouldWaitUntilThePoolHasClosedTheConnectionItOpened() {
+    var questionsBeforeItIsClosed = 3;
 
-    new WarmUp().lookUpOnce(null, NO_UNIT, poolClosingAfter(questionsBeforeItIsEmpty));
+    var emptied = new WarmUp().emptied(poolWith(1, questionsBeforeItIsClosed));
 
-    assertThat(counted).hasValueGreaterThan(questionsBeforeItIsEmpty);
+    assertThat(emptied).isTrue();
   }
 
   @Test
-  void shouldStopWaitingWhenItsPatienceIsSpent() {
-    var onceToWaitAndOnceToWarn = 2;
+  void shouldGiveUpWhenItsPatienceIsSpent() {
+    var emptied = new WarmUp(NO_PATIENCE).emptied(poolWith(1, NEVER));
 
-    new WarmUp(NO_PATIENCE).lookUpOnce(null, NO_UNIT, poolClosingAfter(Integer.MAX_VALUE));
-
-    assertThat(counted).hasValue(onceToWaitAndOnceToWarn);
+    assertThat(emptied).isFalse();
   }
 
-  /** A pool that reports one open connection the given number of times it is asked, then none. */
-  private AgroalDataSource poolClosingAfter(int questions) {
+  @Test
+  void shouldNotWaitForAPoolThatNeverConnected() {
+    var emptied = new WarmUp(NO_PATIENCE).emptied(poolWith(0, NEVER));
+
+    assertThat(emptied).isTrue();
+  }
+
+  /**
+   * A pool that has opened the given number of connections and reports them closed once it has been
+   * asked the given number of times.
+   */
+  private AgroalDataSource poolWith(int opened, int questionsBeforeTheyAreClosed) {
+    var asked = new AtomicInteger();
     AgroalDataSourceMetrics metrics =
         new AgroalDataSourceMetrics() {
           @Override
-          public long availableCount() {
-            return counted.getAndIncrement() < questions ? 1 : 0;
+          public long creationCount() {
+            return opened;
+          }
+
+          @Override
+          public long destroyCount() {
+            return asked.getAndIncrement() < questionsBeforeTheyAreClosed ? 0 : opened;
           }
         };
     return (AgroalDataSource)
@@ -81,6 +95,10 @@ class WarmUpTest {
             Thread.currentThread().getContextClassLoader(),
             new Class<?>[] {AgroalDataSource.class},
             (proxy, method, arguments) ->
-                "getMetrics".equals(method.getName()) ? metrics : flushed.add(arguments[0]));
+                switch (method.getName()) {
+                  case "getMetrics" -> metrics;
+                  case "flush" -> flushed.add(arguments[0]);
+                  default -> throw new UnsupportedOperationException(method.getName());
+                });
   }
 }

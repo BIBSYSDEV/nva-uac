@@ -18,19 +18,19 @@ import org.jboss.logging.Logger;
  *
  * <p>The lookup asks for an identifier no unit from Cristin can have. A failure is logged and the
  * application starts all the same: a snapshot is also taken when the database cannot be reached.
- * The pool is emptied afterwards, and the start waits until it is, since a connection that is open
- * in the snapshot is dead after the restore. The pool counts its connections only when {@code
- * quarkus.datasource.jdbc.metrics.enabled} is set.
+ * The pool is emptied afterwards, and the start waits until every connection the pool opened is
+ * closed, since a connection that is open in the snapshot is dead after the restore. The pool
+ * counts its connections only when {@code quarkus.datasource.jdbc.metrics.enabled} is set.
  */
 @ApplicationScoped
 public class WarmUp {
 
   static final UnitIdentifier NEVER_A_UNIT = UnitIdentifier.parse("999999999.0.0.0");
-  static final String FAILED = "The warm-up lookup failed; the first request pays for it instead";
-  static final String STILL_OPEN =
-      "The pool still held a connection when the warm-up gave up waiting; it is dead after a"
-          + " restore";
 
+  private static final String FAILED =
+      "The warm-up lookup failed; the first request pays for it instead";
+  private static final String STILL_OPEN =
+      "The pool had not closed its connections when the warm-up gave up waiting";
   private static final Logger LOG = Logger.getLogger(WarmUp.class);
   private static final Duration PATIENCE = Duration.ofSeconds(5);
   private static final Duration PAUSE = Duration.ofMillis(10);
@@ -51,24 +51,29 @@ public class WarmUp {
     } catch (RuntimeException failure) {
       LOG.warn(FAILED, failure);
     } finally {
-      empty(pool);
+      if (!emptied(pool)) {
+        LOG.warn(STILL_OPEN);
+      }
     }
   }
 
-  private void empty(AgroalDataSource pool) {
-    // The pool closes its connections on a thread of its own, so the flush returns before they
-    // are closed
+  /**
+   * Empties the pool and waits for it.
+   *
+   * @return true when every connection the pool opened is closed, false when the wait gave up
+   */
+  boolean emptied(AgroalDataSource pool) {
     pool.flush(AgroalDataSource.FlushMode.ALL);
     var deadline = System.nanoTime() + patience.toNanos();
-    while (holdsConnections(pool.getMetrics()) && System.nanoTime() < deadline) {
+    while (hasOpenConnections(pool.getMetrics()) && System.nanoTime() < deadline) {
       LockSupport.parkNanos(PAUSE.toNanos());
     }
-    if (holdsConnections(pool.getMetrics())) {
-      LOG.warn(STILL_OPEN);
-    }
+    return !hasOpenConnections(pool.getMetrics());
   }
 
-  private static boolean holdsConnections(AgroalDataSourceMetrics pool) {
-    return pool.activeCount() + pool.availableCount() > 0;
+  // The pool drops a flushed connection from its own counts before it closes it, on a thread of
+  // its own, and counts it as destroyed only when the close has returned
+  private static boolean hasOpenConnections(AgroalDataSourceMetrics pool) {
+    return pool.destroyCount() < pool.creationCount();
   }
 }
