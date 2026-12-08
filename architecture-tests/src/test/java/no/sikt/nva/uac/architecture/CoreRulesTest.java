@@ -12,12 +12,14 @@ import static no.sikt.nva.uac.architecture.ProductionClasses.assertHolds;
 
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
-import java.time.Clock;
+import java.time.InstantSource;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /** The rules of PLAN.md section 4 for core: plain Java, packaged by bounded context. */
 class CoreRulesTest {
+
+  private static final Set<String> NOW_METHODS = Set.of("now", "dateNow");
 
   private static final Set<String> SYSTEM_CLOCK_METHODS = Set.of("currentTimeMillis", "nanoTime");
 
@@ -70,15 +72,18 @@ class CoreRulesTest {
   private static boolean readsTheSystemClock(JavaMethodCall call) {
     var method = call.getTarget();
     var owner = method.getOwner();
+    var name = method.getName();
+    var withoutClock =
+        method.getRawParameterTypes().stream()
+            .noneMatch(type -> type.isAssignableTo(InstantSource.class));
     var isNowWithoutClock =
-        "now".equals(method.getName())
-            && "java.time".equals(owner.getPackageName())
-            && method.getRawParameterTypes().stream()
-                .noneMatch(type -> type.isEquivalentTo(Clock.class));
+        NOW_METHODS.contains(name)
+            && owner.getPackageName().startsWith("java.time")
+            && withoutClock;
     var isSystemClockFactory =
-        owner.isEquivalentTo(Clock.class) && method.getName().startsWith("system");
-    var isSystemTime =
-        owner.isEquivalentTo(System.class) && SYSTEM_CLOCK_METHODS.contains(method.getName());
+        owner.isAssignableTo(InstantSource.class)
+            && (name.startsWith("system") || (name.startsWith("tick") && withoutClock));
+    var isSystemTime = owner.isEquivalentTo(System.class) && SYSTEM_CLOCK_METHODS.contains(name);
     return isNowWithoutClock || isSystemClockFactory || isSystemTime;
   }
 }
