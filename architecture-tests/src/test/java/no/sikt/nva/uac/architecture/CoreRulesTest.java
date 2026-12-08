@@ -27,7 +27,7 @@ class CoreRulesTest {
       describe("the method reads the system clock", CoreRulesTest::readsTheSystemClock);
 
   @Test
-  void shouldKeepCoreFreeOfFrameworksAndInputOutput() {
+  void shouldKeepCoreOnPlainJava() {
     assertHolds(
         classes()
             .that(CORE_CLASSES)
@@ -35,7 +35,7 @@ class CoreRulesTest {
             .onlyDependOnClassesThat(
                 CORE_CLASSES.or(
                     resideInAnyPackage("java.lang..", "java.util..", "java.time..", "java.math..")))
-            .because("core is plain Java, with no frameworks, no I/O and no serialisation"));
+            .because("core is plain Java: no frameworks, and no java.io, java.nio or java.net"));
   }
 
   @Test
