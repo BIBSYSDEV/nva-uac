@@ -34,7 +34,9 @@ class AdapterRulesTest {
           javaClass ->
               javaClass.isInterface()
                   && CORE_CLASSES.test(javaClass)
-                  && javaClass.getSubclasses().stream().noneMatch(CORE_CLASSES));
+                  && javaClass.getAllSubclasses().stream()
+                      .noneMatch(
+                          subclass -> !subclass.isInterface() && CORE_CLASSES.test(subclass)));
 
   /** The use cases in core and the adapter classes. */
   private static final DescribedPredicate<JavaClass> IMPLEMENTATIONS =
