@@ -4,6 +4,8 @@ plugins {
 
 dependencies {
     implementation(project(':assembly'))
+    // The warm-up empties the connection pool before the snapshot
+    implementation(libs.quarkus.agroal)
     implementation(libs.quarkus.amazon.lambda.rest)
     // IAM authentication to RDS Proxy; on AWS only, so app-server stays free of the AWS SDK
     implementation(enforcedPlatform(libs.quarkus.amazon.services.bom))
