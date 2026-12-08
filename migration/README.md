@@ -30,12 +30,13 @@ loaded. The real tables must be empty before a rehearsal, and nothing empties th
 ## The parts
 
 `src/main/resources/staging/units.sql` creates the staging tables: `unit` with each unit's own
-claim of a parent, `unit_name`, and `unit_part` with each parent's listing of its parts, which
-Cristin serves from a different field. `UnitLoader` loads units and their names in one
-transaction into an empty target, parents before children by the `partOf` relation; nothing is
-read from the identifiers (ADR 0003). `UnitReconciliation` compares the counts, finds what
-cannot be loaded, and fails the rehearsal when the two directions disagree (ADR 0004). The tests
-run against PostgreSQL in Docker.
+claim of a parent, `unit_name`, and `unit_part` with each parent's listing of its parts.
+`UnitLoader` loads units and their names in one transaction into an empty target, parents before
+children by the `partOf` relation; nothing is read from the identifiers (ADR 0003).
+`UnitReconciliation` compares the counts, finds what cannot be loaded, and fails the rehearsal
+when the two directions disagree (ADR 0004). Cristin's database holds the hierarchy once, so both
+directions are extracted from the same columns, and the comparison guards the extract and the
+transfer, not the source (`extract/units/README.md`). The tests run against PostgreSQL in Docker.
 
 The files are `unit.csv`, `unit_name.csv` and `unit_part.csv`: UTF-8, comma-separated, a header
 row naming the table's columns in order, an empty field where a value is missing, and double

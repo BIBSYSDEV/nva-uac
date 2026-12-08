@@ -85,6 +85,16 @@ of 7 December 2026 held 33 235 units and 50 051 names.
   they are changes nothing for NVA. Tidying them is a choice about data quality, still to be
   made.
 
+- **The hierarchy the Cristin API serves.** ADR 0004 expects the extract to stage Cristin's two
+  directions from two fields and the rehearsal to count where they disagree. The database has one
+  field, so that count is zero by construction and says nothing about the source. The
+  disagreement comes from the Cristin API, as seen for the University of Oslo on 8 December
+  2026: it leaves units that are not active out of a parent's parts, and gives their active
+  children the nearest active unit above as parent. `185.29.1.0` has `185.29.0.0` as parent in
+  the database and `185.90.0.0` in the API. How many units this touches is not counted. Whether
+  nva-uac serves the relation as it is stored or as the API shows it is decided with `active`,
+  in a record that supersedes ADR 0004 where it speaks of the extract.
+
 - **Closed units and successors.** 551 units are marked as not in use, and 64 have expired but
   are still in use. `active` and `replacedBy` on a unit are proposed for Phase 1. What active
   means is open, since Cristin's end date and status flags disagree, and so is how the Cristin
