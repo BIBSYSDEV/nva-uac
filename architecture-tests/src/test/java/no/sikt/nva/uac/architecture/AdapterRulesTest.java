@@ -1,0 +1,145 @@
+package no.sikt.nva.uac.architecture;
+
+import static com.tngtech.archunit.base.DescribedPredicate.describe;
+import static com.tngtech.archunit.lang.conditions.ArchConditions.onlyHaveDependenciesWhere;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.library.GeneralCodingRules.NO_CLASSES_SHOULD_USE_FIELD_INJECTION;
+import static no.sikt.nva.uac.architecture.Core.ASSEMBLY;
+import static no.sikt.nva.uac.architecture.Core.CORE_CLASSES;
+import static no.sikt.nva.uac.architecture.Core.HTTP;
+import static no.sikt.nva.uac.architecture.Core.MIGRATION;
+import static no.sikt.nva.uac.architecture.Core.PERSISTENCE;
+import static no.sikt.nva.uac.architecture.ProductionClasses.assertHolds;
+
+import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.Dependency;
+import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaMethodCall;
+import com.tngtech.archunit.core.domain.PackageMatcher;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+/** The rules of PLAN.md section 4 for the adapters and their wiring. */
+class AdapterRulesTest {
+
+  private static final PackageMatcher TOP_LEVEL_PACKAGE =
+      PackageMatcher.of("no.sikt.nva.uac.(*)..");
+
+  /** Core interfaces with no implementation in core, which also catches lambda-only ports. */
+  private static final DescribedPredicate<JavaClass> DRIVEN_PORTS =
+      describe(
+          "are driven ports",
+          javaClass ->
+              javaClass.isInterface()
+                  && CORE_CLASSES.test(javaClass)
+                  && javaClass.getAllSubclasses().stream()
+                      .noneMatch(
+                          subclass -> !subclass.isInterface() && CORE_CLASSES.test(subclass)));
+
+  /** The use cases in core and the adapter classes. */
+  private static final DescribedPredicate<JavaClass> IMPLEMENTATIONS =
+      describe(
+          "are classes that implement a core interface",
+          javaClass ->
+              !javaClass.isInterface()
+                  && javaClass.getAllRawInterfaces().stream().anyMatch(CORE_CLASSES));
+
+  /** Classes may use each other within one top-level package, such as a unit of work. */
+  private static final DescribedPredicate<Dependency> NO_IMPLEMENTATION_FROM_ELSEWHERE =
+      describe(
+          "the target is no implementation from another top-level package",
+          dependency ->
+              !IMPLEMENTATIONS.test(dependency.getTargetClass())
+                  || topLevelPackage(dependency.getOriginClass())
+                      .equals(topLevelPackage(dependency.getTargetClass())));
+
+  private static final DescribedPredicate<JavaMethodCall> ENVIRONMENT_READS =
+      describe(
+          "the method reads environment variables",
+          call ->
+              call.getTargetOwner().isEquivalentTo(System.class)
+                  && "getenv".equals(call.getName()));
+
+  @Test
+  void shouldKeepDrivenPortsOutOfTheHttpAdapter() {
+    assertHolds(
+        noClasses()
+            .that()
+            .resideInAPackage(HTTP)
+            .should()
+            .dependOnClassesThat(DRIVEN_PORTS)
+            .because("the HTTP adapter drives core through its driving ports"));
+  }
+
+  @Test
+  void shouldNameImplementationsOnlyInTheAssembly() {
+    assertHolds(
+        classes()
+            .that()
+            .resideOutsideOfPackage(ASSEMBLY)
+            .should(onlyHaveDependenciesWhere(NO_IMPLEMENTATION_FROM_ELSEWHERE))
+            .because("only the assembly knows which implementation stands behind each port"));
+  }
+
+  @Test
+  void shouldKeepTheGeneratedTablesInThePersistenceAdapter() {
+    assertHolds(
+        noClasses()
+            .that()
+            .resideOutsideOfPackages(PERSISTENCE, MIGRATION)
+            .should()
+            .dependOnClassesThat()
+            .resideInAPackage("no.sikt.nva.uac.persistence.jooq..")
+            .because("table types are persistence details; the migration loads tables directly"));
+  }
+
+  @Test
+  void shouldDeclareProducersInTheAssembly() {
+    assertHolds(
+        methods()
+            .that()
+            .areAnnotatedWith("jakarta.enterprise.inject.Produces")
+            .should()
+            .beDeclaredInClassesThat()
+            .resideInAPackage(ASSEMBLY)
+            .because("the assembly wires the adapters to the ports"));
+  }
+
+  @Test
+  void shouldInjectThroughConstructors() {
+    assertHolds(NO_CLASSES_SHOULD_USE_FIELD_INJECTION);
+  }
+
+  @Test
+  void shouldReadConfigurationThroughConfigMappings() {
+    assertHolds(
+        noClasses()
+            .should()
+            .dependOnClassesThat()
+            .resideInAPackage("org.eclipse.microprofile.config..")
+            .orShould()
+            .dependOnClassesThat()
+            .resideInAPackage("software.amazon.awssdk.services.ssm..")
+            .orShould()
+            .dependOnClassesThat()
+            .resideInAPackage("software.amazon.awssdk.services.secretsmanager..")
+            .because("configuration comes through @ConfigMapping, supplied by the deployment"));
+  }
+
+  @Test
+  void shouldReadNoEnvironmentVariablesOutsideTheMigration() {
+    assertHolds(
+        noClasses()
+            .that()
+            .resideOutsideOfPackage(MIGRATION)
+            .should()
+            .callMethodWhere(ENVIRONMENT_READS)
+            .because("the migration is a command line tool; the rest uses @ConfigMapping"));
+  }
+
+  private static Optional<String> topLevelPackage(JavaClass javaClass) {
+    return TOP_LEVEL_PACKAGE.match(javaClass.getPackageName()).map(result -> result.getGroup(1));
+  }
+}

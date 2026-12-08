@@ -131,6 +131,7 @@ nva-uac/
   migration/                     Cristin database -> nva-uac: SQL, reconciliation and fitness reports
   ontology/                      Turtle ontology and Jena round-trip tests; never on a runtime classpath
   acceptance-tests/              BDD through HTTP; Dev Services PostgreSQL locally, a base URL when deployed
+  architecture-tests/            the rules below as ArchUnit tests over the class files of every module
   template.yaml                  SAM application: REST API, Lambda, the migration projects; the root, as the pipeline expects
   infrastructure/                the data tier: Aurora, RDS Proxy, security groups; network stack if D14 needs it
 ```
@@ -300,6 +301,9 @@ is required. The same local database serves the acceptance and persistence tests
   before cut-over.
 - Contract: OpenAPI authored first, linted with Spectral `oas`, and a test that every route in
   the adapter is in the spec and vice versa.
+- Architecture: the rules of section 4 as ArchUnit tests in `architecture-tests`, which fail the
+  build like any other test. Gradle keeps the modules apart; the tests cover what it cannot see,
+  such as I/O in `core` and cycles between bounded contexts.
 - Coverage: JaCoCo through the Quarkus JaCoCo extension at 100 % method and class, enforced in
   `check`, with Quarkus-generated classes excluded. PMD and Error Prone with failures blocking,
   never downgraded to warnings. Spotless with google-java-format.

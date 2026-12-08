@@ -45,5 +45,5 @@ the plan, section 13.1, and the pull-request template enforces the description.
 - `./gradlew lintInfrastructure` lints the CloudFormation and SAM templates; needs the SAM CLI.
 
 Modules: `core` (model and ports), `adapter-http`, `adapter-persistence-postgres`, `assembly`
-(wiring), `app-lambda`, `app-server`, `test-support`, and `infrastructure` (templates, not a
-Gradle project). Each has a README.
+(wiring), `app-lambda`, `app-server`, `test-support`, `architecture-tests` (the rules of the
+plan, section 4), and `infrastructure` (templates, not a Gradle project). Each has a README.
