@@ -164,7 +164,11 @@ Model first as a graph, then project to tables.
 
 - **Unit** is a node. `partOf` edges form a tree; the root of a tree is an **Institution**
   (Cristin's `corresponding_unit`). Properties: dotted id, acronym, country, labels per language,
-  whether it is active. A `replacedBy` edge points from a closed unit at the unit that took over.
+  whether it is active, which is what Cristin calls listed; its end date is not used. A
+  `replacedBy` edge points from a unit that is not active at the unit that took over, never at
+  itself, and that unit may itself have been replaced. An active unit has no such edge. A unit
+  that is gone from Cristin remains as an identifier with its `replacedBy` edge, so that a
+  lookup of it still leads to the successor.
 - **Person** is a node. Properties: Cristin id, ORCID, names (given, family, preferred
   variants), contact, reserved flag, verified flag, background, place, collaboration, awards.
 - **Employment** is an edge Person → Unit (or Institution) with position code, start, end,
@@ -380,7 +384,7 @@ Phase 2 before Phase 4 is deliberate: the identity-service contract is four requ
 | Personal data lifecycle (retention, erasure) once nva-uac is system of record.                          | Owner to be named; rules decided before Phase 5 adds person writes. Not in section 3 until then.                                                                                    |
 | Who may create persons with NIN, and the "person is caller" rules [4.6], stay in the NVA services (D3). | Document the scope-to-role mapping in the OpenAPI description so both sides agree.                                                                                                  |
 | PostgreSQL extensions on all three targets (section 5.2).                                               | Confirm `ltree` and full-text search are available on the EKS and private-cloud databases before Phase 1.                                                                           |
-| What `active` means for a unit, and whether a successor (`replacedBy`) can itself be replaced.          | Cristin has an end date and three status flags that disagree for a few hundred units. Counted against Cristin's data and decided before Phase 1 locks the schema.                   |
+| Active units under a unit that is not active (NP-52610).                                                | A unit that is not active should have no active parts. Cristin's data has some, and its API gives them the nearest active unit above as parent. Counted, decided before Phase 1.    |
 
 ## 12. Definition of done for the whole project
 
