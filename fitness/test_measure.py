@@ -55,35 +55,49 @@ class GateTest(unittest.TestCase):
     def test_should_fail_without_samples(self):
         warm = measure.summarise([])
 
-        result = measure.passes(warm, {})
+        result = measure.passes(warm, {}, 0)
 
         self.assertFalse(result)
+
+    def test_should_fail_when_the_logs_hold_too_few_of_the_requests(self):
+        warm = measure.summarise([10.0] * 5)
+
+        result = measure.passes(warm, {200: 200}, 200)
+
+        self.assertFalse(result)
+
+    def test_should_pass_when_a_cold_start_is_missing_from_the_warm_reports(self):
+        warm = measure.summarise([10.0] * 199)
+
+        result = measure.passes(warm, {200: 200}, 200)
+
+        self.assertTrue(result)
 
     def test_should_fail_on_an_unexpected_status(self):
         warm = measure.summarise([10.0, 12.0])
 
-        result = measure.passes(warm, {401: 2})
+        result = measure.passes(warm, {401: 2}, 2)
 
         self.assertFalse(result)
 
     def test_should_fail_on_connection_errors(self):
         warm = measure.summarise([10.0])
 
-        result = measure.passes(warm, {200: 1, measure.CONNECTION_ERROR_STATUS: 1})
+        result = measure.passes(warm, {200: 1, measure.CONNECTION_ERROR_STATUS: 1}, 2)
 
         self.assertFalse(result)
 
     def test_should_fail_when_the_warm_p95_is_over_budget(self):
         warm = measure.summarise([measure.WARM_P95_BUDGET_MS + 1.0] * 20)
 
-        result = measure.passes(warm, {404: 20})
+        result = measure.passes(warm, {404: 20}, 20)
 
         self.assertFalse(result)
 
     def test_should_pass_within_budget_with_expected_statuses_only(self):
         warm = measure.summarise([10.0, 20.0, 30.0])
 
-        result = measure.passes(warm, {200: 2, 404: 1})
+        result = measure.passes(warm, {200: 2, 404: 1}, 3)
 
         self.assertTrue(result)
 
@@ -266,7 +280,7 @@ class MainTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             command = [
                 "measure.py", "--base-url", BASE_URL, "--function", A_FUNCTION["FunctionName"],
-                "--api-name", STACK, "--token", TOKEN, "--settle", "0",
+                "--api-name", STACK, "--token", TOKEN, "--settle", "0", "--requests", "1",
                 "--report", str(Path(directory) / "report.md"),
             ]
             with mock.patch.object(measure.sys, "argv", command), \

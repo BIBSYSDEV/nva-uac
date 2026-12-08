@@ -26,12 +26,13 @@ python3 -I fitness/measure.py \
   overrides it.
 
 It writes `results/<date>.md`, resolved relative to the script, with each measure against its
-budget, and exits non-zero when the gate fails: the warm p95 over budget, no samples, any
-response status outside 200 and 404, or any connection error or timeout. The warm budget is held
-against the durations the function reported for the run's own requests, read from its logs
-`--settle` seconds after the last one, so the network between the script and the API does not
-count. Results are committed, so the numbers that settle D10 in the Phase 0 record are in the
-repository.
+budget, and exits non-zero when the gate fails: the warm p95 over budget, fewer than 95 % of the
+run's requests in the function's logs, any response status outside 200 and 404, or any connection
+error or timeout. The warm budget is held against the durations the function reported for the
+run's own requests, read from its logs `--settle` seconds after the last one, so the network
+between the script and the API does not count. The requests are picked by the time they were
+logged, so those of other callers during the run are counted too. Results are committed, so the
+numbers that settle D10 in the Phase 0 record are in the repository.
 
 The gateway's integration latency runs from the gateway passing a request on until the response
 is back, a restore included; its latency adds the gateway's own time. Each is measured over one

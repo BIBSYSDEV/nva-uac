@@ -11,6 +11,7 @@ import argparse
 import datetime
 import http.client
 import json
+import math
 import os
 import statistics
 import subprocess
@@ -34,6 +35,7 @@ RESTORE_DURATION = "restoreDurationMs"
 INIT_DURATION = "initDurationMs"
 LOGGED_AT = "loggedAt"
 RUN_MARGIN_MS = 2000
+REQUIRED_SHARE_IN_LOGS = 0.95
 STACK_NAME_TAG = "aws:cloudformation:stack-name"
 NO_DATA = "no data"
 DEFAULT_RESULTS_DIRECTORY = Path(__file__).resolve().parent / "results"
@@ -205,9 +207,11 @@ def unexpected_statuses(statuses: Statuses) -> Statuses:
     return {status: count for status, count in statuses.items() if status not in EXPECTED_STATUSES}
 
 
-def passes(warm: Summary, statuses: Statuses) -> bool:
-    """The gate: the function reported the run, every status was expected, and its warm p95 is within budget."""
-    if warm.get("count", 0) == 0 or unexpected_statuses(statuses):
+def passes(warm: Summary, statuses: Statuses, requests: int) -> bool:
+    """The gate: the function reported nearly all of the run, every status was expected, and its warm p95 is within budget."""
+    # Logs arrive late and the two clocks can differ, so a few reports must not stand in for the run
+    required = max(1, math.ceil(REQUIRED_SHARE_IN_LOGS * requests))
+    if warm.get("count", 0) < required or unexpected_statuses(statuses):
         return False
     return warm["p95"] <= WARM_P95_BUDGET_MS
 
@@ -243,13 +247,15 @@ def write_report(
         f"| First invocation after a restore, p95 | {milliseconds(cold['first invocation'].get('p95'))} |",
         f"| Cold init p95, without SnapStart | {milliseconds(cold['init'].get('p95'))} ({cold['init'].get('count', 0)} inits) |",
         f"| Response statuses | {json.dumps(statuses)} |",
-        f"| Gate | {'passed' if passes(warm, statuses) else 'FAILED'} |",
+        f"| Gate | {'passed' if passes(warm, statuses, arguments.requests) else 'FAILED'} |",
         "",
         "Budgets: PLAN.md section 8 (warm p95 under 50 ms for lookups by id) and the Phase 0 exit"
         " criterion for cold start. The warm budget is held against what the function reported for"
         " the requests of this run, so the network between the script and the API does not count;"
         " the client-side row shows it. The gate fails on any status outside"
-        f" {sorted(EXPECTED_STATUSES)}, on connection errors, and on no samples. The gateway rows"
+        f" {sorted(EXPECTED_STATUSES)}, on connection errors, and when the logs hold fewer than"
+        f" {REQUIRED_SHARE_IN_LOGS:.0%} of the run's requests; a longer --settle gives them time to"
+        " arrive. Requests from other callers during the run are counted too. The gateway rows"
         " cover all traffic in the window, cold starts included, and CloudWatch gets them minutes"
         " late, so they can miss the requests of this run.",
     ]
@@ -299,7 +305,7 @@ def main() -> int:
     print(f"Warm p95, in the function: {verdict(warm.get('p95'), WARM_P95_BUDGET_MS)}")
     print(f"Cold start p95: {verdict(cold['cold start'].get('p95'), COLD_START_P95_BUDGET_MS)}")
     print(f"Statuses: {json.dumps(statuses)}")
-    return EXIT_PASSED if passes(warm, statuses) else EXIT_FAILED
+    return EXIT_PASSED if passes(warm, statuses, arguments.requests) else EXIT_FAILED
 
 
 if __name__ == "__main__":
