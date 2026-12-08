@@ -44,29 +44,34 @@ public final class StageUnits {
    * @throws IllegalArgumentException if a file is not an {@link ExtractFile} of its table, or the
    *     table refuses a row
    * @throws UncheckedIOException if a file is missing or cannot be read
+   * @throws org.jooq.exception.DataAccessException if the database fails
    */
   public static int run(DSLContext sql, Path directory, PrintStream out) {
-    StagedUnits.createIn(sql);
     out.println("# Staged: units");
     out.println();
     try {
-      var staged =
+      StagedUnits.createIn(sql);
+      // The counts are printed after the commit, so the report never counts rows that were undone
+      var replaced =
           sql.transactionResult(transaction ->
               TABLES.stream()
-                  .mapToInt(table -> table.replaceFrom(directory, DSL.using(transaction), out))
-                  .sum());
+                  .map(table -> table.replaceFrom(directory, DSL.using(transaction)))
+                  .toList());
+      replaced.forEach(
+          file -> out.println("- %d rows from %s".formatted(file.rows(), file.name())));
       out.println();
-      return staged;
-    } catch (IllegalArgumentException | UncheckedIOException refusal) {
-      out.println();
+      return replaced.stream().mapToInt(Replaced::rows).sum();
+    } catch (RuntimeException refusal) {
       out.println("%s: %s".formatted(NOT_STAGED, refusal.getMessage()));
       throw refusal;
     }
   }
 
+  private record Replaced(String name, int rows) {}
+
   private record Staged(Table<?> table, List<Field<String>> columns) {
 
-    private int replaceFrom(Path directory, DSLContext sql, PrintStream out) {
+    private Replaced replaceFrom(Path directory, DSLContext sql) {
       var file =
           new ExtractFile(table.getName() + ".csv", columns.stream().map(Field::getName).toList());
       var rows = file.rowsIn(directory);
@@ -86,8 +91,7 @@ public final class StageUnits {
       } catch (IOException exception) {
         throw new UncheckedIOException(exception);
       }
-      out.println("- %d rows from %s".formatted(rows.size(), file.name()));
-      return rows.size();
+      return new Replaced(file.name(), rows.size());
     }
   }
 }

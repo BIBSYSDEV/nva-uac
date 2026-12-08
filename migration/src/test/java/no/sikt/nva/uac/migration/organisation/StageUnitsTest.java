@@ -10,11 +10,13 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.SQLException;
 import java.util.List;
 import no.sikt.nva.uac.persistence.MigratedDatabase;
 import org.jooq.DSLContext;
 import org.jooq.SQLDialect;
 import org.jooq.impl.DSL;
+import org.jooq.tools.jdbc.MockConnection;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,6 +32,7 @@ class StageUnitsTest {
   private static final String PARTS = "unit_part.csv";
   private static final String UNIT_HEADER = "identifier,parent_identifier,acronym";
   private static final String NAME_HEADER = "identifier,language,text";
+  private static final String DATABASE_DOWN = "The database is down";
   private static final PrintStream DISCARDED =
       new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8);
 
@@ -95,6 +98,36 @@ class StageUnitsTest {
 
     assertThat(output.toString(StandardCharsets.UTF_8))
         .contains(StageUnits.NOT_STAGED + ": " + refusal.getMessage());
+  }
+
+  @Test
+  void shouldPrintNoCountsWhenALaterFileIsRefused() throws IOException {
+    write(PARTS, "child_identifier,parent_identifier", FACULTY + "," + UIO);
+    var output = new ByteArrayOutputStream();
+    var report = new PrintStream(output, true, StandardCharsets.UTF_8);
+
+    var refusal = catchThrowable(() -> StageUnits.run(sql, extract, report));
+
+    assertThat(output.toString(StandardCharsets.UTF_8))
+        .as("after %s", refusal)
+        .doesNotContain("rows from");
+  }
+
+  @Test
+  void shouldPrintWhyNothingWasStagedWhenTheDatabaseFails() {
+    var failing =
+        DSL.using(
+            new MockConnection(_ -> {
+              throw new SQLException(DATABASE_DOWN);
+            }),
+            SQLDialect.POSTGRES);
+    var output = new ByteArrayOutputStream();
+    var report = new PrintStream(output, true, StandardCharsets.UTF_8);
+
+    var failure = catchThrowable(() -> StageUnits.run(failing, extract, report));
+
+    assertThat(output.toString(StandardCharsets.UTF_8))
+        .contains(StageUnits.NOT_STAGED + ": " + failure.getMessage());
   }
 
   @Test
