@@ -2,8 +2,10 @@ version: 0.2
 
 # The Build stage of the NVA CodePipeline (ADR 0005): build and test everything, lint the
 # templates, package the application, and put the sources where the migration and rehearsal
-# projects of the deployed stack read them. The CodeBuild project runs in privileged mode,
-# because the tests start PostgreSQL in Docker.
+# projects of the deployed stack read them. The Spectral lint of the OpenAPI document is left to
+# the pull request build: it fetches Spectral through GitHub's API on every run, which fails now
+# and then and stopped deployments. The CodeBuild project runs in privileged mode, because the
+# tests start PostgreSQL in Docker.
 
 env:
   variables:
@@ -35,7 +37,7 @@ phases:
       - echo -n "$DOCKER_HUB_SECRET" | docker login --username "$DOCKER_HUB_USERNAME" --password-stdin
   build:
     commands:
-      - ./gradlew build lintInfrastructure
+      - ./gradlew build lintInfrastructure -x spectral
       - zip --quiet --recurse-paths migration-source.zip . --exclude '.git/*' 'build/*' '*/build/*' '.gradle/*' '*/.gradle/*' '.aws-sam/*' 'fitness/*' 'packaged*.yaml'
       # One key per commit, because the artefact bucket expires overwritten versions after a day
       # while a deploy may wait longer for approval
