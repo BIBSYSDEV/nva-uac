@@ -44,8 +44,18 @@ needs the SAM CLI, which the shared GitHub workflow does not have, so it is not 
 `check`. The shared workflow lints `template.yaml` with cfn-lint itself.
 
 The function logs in to the proxy with an IAM authentication token from the Quarkiverse Amazon
-RDS credentials provider, configured in `app-lambda`. Known follow-up before Phase 1: the function
-and the migration connect as the master user, which must become least-privilege database users.
+RDS credentials provider, configured in `app-lambda`. The function and the migration still
+connect as the master user. `database-users.sql` makes the users they are to connect as instead:
+`uac_migrator` owns the schemas, and `uac_app` may read and write rows in `public` but not
+Flyway's history, nothing more (a branch schema needs `GRANT USAGE` to it). Run it once per
+cluster, and again when it changes:
+
+```
+aws codebuild start-build --project-name <stack>-migration --buildspec-override buildspec.database-users.yml
+```
+
+Until the migration connects as `uac_migrator`, a table a migration adds belongs to the master
+user, and the script must be run again to hand it over.
 
 ## Pipeline
 
