@@ -41,7 +41,10 @@ class DatabaseUsersTest {
         DATABASE.getUsername(),
         DATABASE.getPassword(),
         "CREATE ROLE %s LOGIN CREATEROLE CREATEDB PASSWORD '%s'".formatted(OWNER, OWNER_PASSWORD),
-        "ALTER DATABASE %s OWNER TO %s".formatted(DATABASE.getDatabaseName(), OWNER));
+        "ALTER DATABASE %s OWNER TO %s".formatted(DATABASE.getDatabaseName(), OWNER),
+        // Only RDS and Aurora have the role; there the master user may grant it
+        "CREATE ROLE rds_iam",
+        "GRANT rds_iam TO %s WITH ADMIN OPTION".formatted(OWNER));
     Flyway.configure().dataSource(DATABASE.getJdbcUrl(), OWNER, OWNER_PASSWORD).load().migrate();
     var script = Files.readString(SCRIPT);
     runAs(OWNER, OWNER_PASSWORD, "CREATE SCHEMA staging", "CREATE TABLE staging.unit (id text)");
@@ -75,12 +78,22 @@ class DatabaseUsersTest {
         "TRUNCATE unit",
         "CREATE SCHEMA elsewhere",
         "SELECT count(*) FROM staging.unit",
+        "DELETE FROM flyway_schema_history",
         "CREATE ROLE someone"
       })
   void shouldRefuseTheApplicationAnythingButRowsInPublic(String statement) {
     var refusal = catchThrowable(() -> inTransaction(AS_APPLICATION, statement));
 
     assertThat(sqlStateOf(refusal)).isEqualTo(INSUFFICIENT_PRIVILEGE);
+  }
+
+  @Test
+  void shouldMakeBothUsersLogInWithIamWhereRdsIamExists() {
+    assertThatCode(() ->
+            inTransaction(
+                "DO $$ BEGIN ASSERT pg_has_role('uac_app', 'rds_iam', 'MEMBER')"
+                    + " AND pg_has_role('uac_migrator', 'rds_iam', 'MEMBER'); END $$"))
+        .doesNotThrowAnyException();
   }
 
   @Test

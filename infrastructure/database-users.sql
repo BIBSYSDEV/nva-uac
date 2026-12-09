@@ -1,8 +1,8 @@
 -- The database users nva-uac connects as instead of the master user. Run it as the master user,
 -- or as the owner of the database outside AWS; it is safe to run again. Roles belong to the
 -- cluster, so this is no Flyway migration, and the migrations never name these users.
--- uac_migrator owns the schemas and all in them; Flyway and the rehearsal run as it. uac_app
--- reads and writes rows in public and reaches no other schema, such as staging with the extract.
+-- uac_migrator owns the schemas and their tables and views; Flyway and the rehearsal run as it.
+-- uac_app reads and writes rows in public, except Flyway's history, and reaches no other schema.
 
 DO $$
 BEGIN
@@ -28,8 +28,9 @@ GRANT USAGE ON SCHEMA public TO uac_app;
 -- privileges only as a member of uac_migrator
 GRANT uac_migrator TO CURRENT_USER;
 
--- What was made before these users existed is handed over: the schemas first, since the new
--- owner of a table must be allowed to create in its schema. On a new database this finds nothing.
+-- The schemas, tables and views made before these users existed are handed over, the schemas
+-- first, since a table's new owner must be allowed to create in its schema. Other kinds, such as
+-- functions, types or sequences of their own, stay with the master user; V1 makes none.
 DO $$
 DECLARE
   owned record;
@@ -56,6 +57,14 @@ SET ROLE uac_migrator;
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO uac_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO uac_app;
+-- The function never runs Flyway. A branch schema's own history gets the default privileges below.
+DO $$
+BEGIN
+  IF to_regclass('public.flyway_schema_history') IS NOT NULL THEN
+    REVOKE ALL ON public.flyway_schema_history FROM uac_app;
+  END IF;
+END
+$$;
 
 -- What Flyway makes later, in any schema; uac_app reaches only what is in public
 ALTER DEFAULT PRIVILEGES GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO uac_app;
