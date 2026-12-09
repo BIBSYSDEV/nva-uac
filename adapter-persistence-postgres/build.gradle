@@ -19,8 +19,8 @@ dependencies {
     testImplementation(nvaCatalog.assertj.core)
     testImplementation(nvaCatalog.junit.jupiter.api)
     testImplementation(nvaCatalog.junit.jupiter.params)
-    testRuntimeOnly(libs.testcontainers.postgresql)
-    testRuntimeOnly(libs.flyway.core)
+    testImplementation(libs.testcontainers.postgresql)
+    testImplementation(libs.flyway.core)
     testRuntimeOnly(libs.flyway.postgresql)
     testRuntimeOnly(libs.postgresql.driver)
     testRuntimeOnly(nvaCatalog.junit.jupiter.engine)
@@ -81,6 +81,12 @@ dependencyAnalysis {
             exclude('org.jooq:jooq')
         }
     }
+}
+
+// DatabaseUsersTest runs the script that makes the database users, which lives with the data tier
+tasks.named('test') {
+    inputs.file(rootProject.file('infrastructure/database-users.sql'))
+        .withPathSensitivity(PathSensitivity.NONE)
 }
 
 // The migration project's step: ./gradlew :adapter-persistence-postgres:flywayMigrate with

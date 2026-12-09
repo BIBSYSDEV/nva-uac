@@ -1,0 +1,18 @@
+version: 0.2
+
+# Runs infrastructure/database-users.sql in one transaction as the master user, through the proxy
+# with an IAM token, in the migration project when started by hand (infrastructure/README.md).
+
+env:
+  parameter-store:
+    PROXY_ENDPOINT: /NVA/UAC/Database/ProxyEndpoint
+    DATABASE_NAME: /NVA/UAC/Database/Name
+    DATABASE_USER: /NVA/UAC/Database/MasterUsername
+phases:
+  install:
+    commands:
+      - command -v psql > /dev/null || (apt-get update -qq && apt-get install -y -qq postgresql-client > /dev/null)
+  build:
+    commands:
+      - export PGPASSWORD=$(aws rds generate-db-auth-token --hostname "$PROXY_ENDPOINT" --port 5432 --username "$DATABASE_USER" --region "$AWS_REGION")
+      - psql "host=$PROXY_ENDPOINT port=5432 dbname=$DATABASE_NAME user=$DATABASE_USER sslmode=require" -v ON_ERROR_STOP=1 --single-transaction --file infrastructure/database-users.sql
