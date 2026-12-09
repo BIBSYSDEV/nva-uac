@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Union
 
 WARM_P95_BUDGET_MS = 50
-COLD_START_P95_BUDGET_MS = 1000
+COLD_START_P95_BUDGET_MS = 2500
 EXPECTED_STATUSES = frozenset({200, 404})
 CONNECTION_ERROR_STATUS = "error"
 TOKEN_VARIABLE = "UAC_TOKEN"
@@ -207,11 +207,14 @@ def unexpected_statuses(statuses: Statuses) -> Statuses:
     return {status: count for status, count in statuses.items() if status not in EXPECTED_STATUSES}
 
 
-def passes(warm: Summary, statuses: Statuses, requests: int) -> bool:
-    """The gate: the function reported nearly all of the run, every status was expected, and its warm p95 is within budget."""
-    # Logs arrive late and the two clocks can differ, so a few reports must not stand in for the run
+def passes(warm: Summary, statuses: Statuses, requests: int, cold_start: Summary) -> bool:
+    """The gate: the run is in the logs, every status was expected, and warm and cold start p95 are within budget."""
+    # Logs arrive late and the two clocks can differ, so a few reports must not stand in for the run.
+    # A window without cold starts says nothing about them, so it does not fail on them.
     required = max(1, math.ceil(REQUIRED_SHARE_IN_LOGS * requests))
     if warm.get("count", 0) < required or unexpected_statuses(statuses):
+        return False
+    if cold_start.get("count", 0) and cold_start["p95"] > COLD_START_P95_BUDGET_MS:
         return False
     return warm["p95"] <= WARM_P95_BUDGET_MS
 
@@ -247,15 +250,17 @@ def write_report(
         f"| First invocation after a restore, p95 | {milliseconds(cold['first invocation'].get('p95'))} |",
         f"| Cold init p95, without SnapStart | {milliseconds(cold['init'].get('p95'))} ({cold['init'].get('count', 0)} inits) |",
         f"| Response statuses | {json.dumps(statuses)} |",
-        f"| Gate | {'passed' if passes(warm, statuses, arguments.requests) else 'FAILED'} |",
+        f"| Gate | {'passed' if passes(warm, statuses, arguments.requests, cold['cold start']) else 'FAILED'} |",
         "",
-        "Budgets: PLAN.md section 8 (warm p95 under 50 ms for lookups by id) and the Phase 0 exit"
-        " criterion for cold start. The warm budget is held against what the function reported for"
+        "Budgets: PLAN.md section 8 (warm p95 under 50 ms for lookups by id) and ADR 0008 for cold"
+        " start. The warm budget is held against what the function reported for"
         " the requests of this run, so the network between the script and the API does not count;"
         " the client-side row shows it. The gate fails on any status outside"
         f" {sorted(EXPECTED_STATUSES)}, on connection errors, and when the logs hold fewer than"
         f" {REQUIRED_SHARE_IN_LOGS:.0%} of the run's requests; a longer --settle gives them time to"
-        " arrive. Requests from other callers during the run are counted too. The gateway rows"
+        " arrive. It also fails when the cold starts in the window have a p95 over their budget,"
+        " which is set for twenty parallel requests against a newly published version. Requests"
+        " from other callers during the run are counted too. The gateway rows"
         " cover all traffic in the window, cold starts included, and CloudWatch gets them minutes"
         " late, so they can miss the requests of this run.",
     ]
@@ -305,7 +310,7 @@ def main() -> int:
     print(f"Warm p95, in the function: {verdict(warm.get('p95'), WARM_P95_BUDGET_MS)}")
     print(f"Cold start p95: {verdict(cold['cold start'].get('p95'), COLD_START_P95_BUDGET_MS)}")
     print(f"Statuses: {json.dumps(statuses)}")
-    return EXIT_PASSED if passes(warm, statuses, arguments.requests) else EXIT_FAILED
+    return EXIT_PASSED if passes(warm, statuses, arguments.requests, cold["cold start"]) else EXIT_FAILED
 
 
 if __name__ == "__main__":
