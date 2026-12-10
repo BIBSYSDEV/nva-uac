@@ -54,8 +54,10 @@ cluster, and again when it changes:
 aws codebuild start-build --project-name <stack>-migration --buildspec-override buildspec.database-users.yml
 ```
 
-Until the migration connects as `uac_migrator`, a table a migration adds belongs to the master
-user, and the script must be run again to hand it over.
+Run it again whenever something was made after it last ran. Until the function and the migrations
+connect as the new users, what the master user makes stays its own: a table a migration adds, a
+branch schema, and staging in a rehearsal. On a new database, the first migration makes Flyway's
+history after the script, and `uac_app` keeps rights on it until the script runs again.
 
 ## Pipeline
 
