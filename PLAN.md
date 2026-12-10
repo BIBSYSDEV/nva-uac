@@ -52,7 +52,7 @@ driving port. Writes are aggregate operations in a single transaction.
 | Get unit by id with `partOf` chain to top and subtree (`none`, `top`, `full`)          | U23, U24, U25 [5.3, 5.4]                               | One query (closure table or `ltree`). No 32-level, 2000-subunit or page-2 caps.                                                                                                                                                                     |
 | Search units by name, paged, sorted (`country`, `name_{en,nb,nn}`), optional full tree | U24 [5.1, 5.2]                                         | Sorting per language works because labels are rows (D9).                                                                                                                                                                                            |
 | Resolve institution for a unit (top-level unit, Cristin's `corresponding_unit`)        | I4 [10.5]                                              | Used in login; must not require an extra round trip.                                                                                                                                                                                                |
-| Export all Norwegian units                                                             | `UpdateUnitsHandler` job and `units-norway.json` in S3 | Other NVA services read this file and discover it through the SSM parameter `/NVA/S3/CristinIntermediateStorage/Units`. Decide whether nva-uac keeps producing the file or offers a streaming endpoint, after the consumers are found (section 11). |
+| Export all Norwegian units                                                             | `UpdateUnitsHandler` job and `units-norway.json` in S3 | One reader: nva-publication-api, for the top-level unit of an affiliation when a publication has more than 100 contributors with one. It reads a unit's identifier and its parent's. Whether the file stays is decided in Phase 1 (13.4).           |
 
 ### 3.2 Person
 
@@ -377,7 +377,7 @@ Phase 2 before Phase 4 is deliberate: the identity-service contract is four requ
 | Volume: persons, employments and projects in Cristin are large.                                         | Fitness tests run on rehearsal data from Phase 0 on.                                                                                                                                |
 | Serverless v2 capacity scaling adds latency on load spikes, and the login path is latency-sensitive.    | Set the production minimum ACU from the fitness run so the working set stays in the buffer cache; raise it or move to provisioned instances only on measured evidence (D15).        |
 | Local PostgreSQL and Aurora diverge in some behaviour (planner, extensions versions, failover).         | Keep the schema to community features; pin the same major version locally; the fitness tests on Aurora catch the rest.                                                              |
-| Consumers of `units-norway.json` in other services.                                                     | Search the NVA repositories for the SSM parameter name before Phase 1 ends.                                                                                                         |
+| Consumers of `units-norway.json` in other services.                                                     | Found: nva-publication-api alone, for the top-level unit of an affiliation when a publication has more than 100 contributors with one (13.4).                                       |
 | Undocumented biobank query parameters [8, 9].                                                           | Look for callers; drop if none.                                                                                                                                                     |
 | Cut-over freeze blocks NVA write paths for the weekend.                                                 | Agree fail-or-queue with the NVA teams; announce the window.                                                                                                                        |
 | Rollback window length after cut-over.                                                                  | Agree with the Cristin owners before Phase 9.                                                                                                                                       |
@@ -491,3 +491,69 @@ Each slice in section 10 repeats the same shape, so reviewers always know where 
 6. **Client switch** pull request in `nva-cristin-service` or `nva-identity-service`, behind
    configuration, with its own tests, reviewed by that service's owners.
 7. **Slice result** note against the exit criterion, and the demo.
+
+### 13.4 Phase 1: organisation
+
+Phase 1 ends when the organisation module of nva-cristin-service reads from nva-uac in dev and
+test. The aim is that nobody else has to change: the other services read organisations through
+that module, or from what nva-publication-api copies into the expanded publication, so the answer
+of nva-cristin-service keeps its form. nva-identity-service is the exception. At login it reads
+the institution and the unit of each affiliation from Cristin itself, and does so until Phase 2.
+
+What that answer holds and nva-uac does not yet serve:
+
+- `partOf` nested up to the top unit, and `hasPart` as the whole subtree, chosen by `depth`.
+- `country`, which NVI, the frontend and the Scopus import read.
+- `active` and `replacedBy` (section 5.1), which nva-cristin-service has returned since
+  3 December 2026 (NP-52021) and nothing else in NVA reads yet.
+- Search by name, paged, sorted by country or by name in one language.
+- The Norwegian units, with their parents, for `units-norway.json`.
+
+The country, `active` and `replacedBy` come together, since all three change the extract.
+
+| #   | Slice                                                                            | Issue              | Needs   |
+| --- | -------------------------------------------------------------------------------- | ------------------ | ------- |
+| 1   | The unit load can be repeated, for when the extract changes                      | NP-52621           | none    |
+| 2   | Country, `active` and `replacedBy` on the unit: extract, model, schema, API      | NP-52622, NP-52610 | 1       |
+| 3   | Get with the chain to the top and the subtree                                    | NP-52623           | none    |
+| 4   | Search by name                                                                   | NP-52624           | 2       |
+| 5   | The institution of a unit, and the Norwegian units for the file                  | NP-52625, NP-52626 | 2, 3    |
+| 6   | nva-cristin-service reads from nva-uac behind a switch: get, search, the file    | NP-52627, NP-52202 | 3, 4, 5 |
+| 7   | Test: rollout, units loaded, the switch turned on                                | NP-52588           | 6       |
+
+Slice 3 and the chain of slices 1, 2 and 4 can run side by side. Slice 5 waits for 2 and 3.
+Slice 6 starts against the lookup that exists and grows with the others.
+
+Decided already: a unit keeps the parent Cristin has, active or not (ADR 0009). For the 44 active
+units in production under a parent that is not active, the chain to the top is one level longer
+than the Cristin API gives today, and the columns of nva-data-report-api shift for them until the
+data is corrected.
+
+To decide, each before the slice it belongs to:
+
+- **Units that are moved, merged or gone** (slices 2 and 6, NP-52610). A lookup of a moved or
+  merged unit answers with the requested id, `active: false` and the successor in `replacedBy`,
+  and a unit that is gone from Cristin gets a stub with the successor as its parent. The
+  successors, those of units that no longer exist included, come with the extract in slice 2,
+  and the stub with slice 6.
+- **Whether units that are not active are left out of `hasPart`** (slice 6). The Cristin API
+  leaves them out; nva-uac serves them with their active state. Left out, those 44 units cannot
+  be reached from above until the data is corrected.
+- **How the hierarchy is stored** (slice 3). Section 5.2 says a closure table or `ltree`. A plain
+  recursive query is measured first: there are 33 235 units and six levels. If it is enough,
+  `ltree` is not needed, and sections 3.1, 5.2 and 7.3 and the risk row on extensions change.
+- **How Cristin reads `name` and `levels` in a search** (slice 4). The Scopus import searches by
+  name and needs exactly one hit with the exact label.
+- **Whether `units-norway.json` stays** (slice 5). nva-publication-api finds the file through the
+  SSM parameter `/NVA/S3/CristinIntermediateStorage/Units` and loads it once in each instance.
+  The bucket deletes objects after seven days, so when the writing stops the file is gone within
+  a week, and publications over the limit fail as new instances start. Keeping the file, written
+  from nva-uac's data, leaves nva-publication-api as it is. Changing nva-publication-api instead
+  is a slice of its own.
+- **The old form of the answer**, `version=1`, which nva-cristin-service still serves and this
+  plan does not rebuild (slice 6, NP-52628).
+- **How nva-cristin-service gets a token** (slice 6). Its calls to Cristin are anonymous, and
+  nva-uac wants one from the backend client.
+
+The identifiers keep their form (D4), because nva-publication-api, nva-nvi and the frontend read
+the institution from the first number. nva-uac itself reads nothing from them (ADR 0003).
