@@ -23,6 +23,7 @@ WARM = {"durationMs": 4.0, "billedDurationMs": 4}
 INITIALISED = {"durationMs": 100.0, "initDurationMs": 2500.0}
 REPORTS = [RESTORED, WARM, INITIALISED]
 LOGGED_AT = 5000
+NO_COLD_STARTS = {"count": 0}
 
 
 def logged(metrics, timestamp=LOGGED_AT):
@@ -55,49 +56,65 @@ class GateTest(unittest.TestCase):
     def test_should_fail_without_samples(self):
         warm = measure.summarise([])
 
-        result = measure.passes(warm, {}, 0)
+        result = measure.passes(warm, {}, 0, NO_COLD_STARTS)
 
         self.assertFalse(result)
 
     def test_should_fail_when_the_logs_hold_too_few_of_the_requests(self):
         warm = measure.summarise([10.0] * 5)
 
-        result = measure.passes(warm, {200: 200}, 200)
+        result = measure.passes(warm, {200: 200}, 200, NO_COLD_STARTS)
 
         self.assertFalse(result)
 
     def test_should_pass_when_a_cold_start_is_missing_from_the_warm_reports(self):
         warm = measure.summarise([10.0] * 199)
 
-        result = measure.passes(warm, {200: 200}, 200)
+        result = measure.passes(warm, {200: 200}, 200, NO_COLD_STARTS)
 
         self.assertTrue(result)
 
     def test_should_fail_on_an_unexpected_status(self):
         warm = measure.summarise([10.0, 12.0])
 
-        result = measure.passes(warm, {401: 2}, 2)
+        result = measure.passes(warm, {401: 2}, 2, NO_COLD_STARTS)
 
         self.assertFalse(result)
 
     def test_should_fail_on_connection_errors(self):
         warm = measure.summarise([10.0])
 
-        result = measure.passes(warm, {200: 1, measure.CONNECTION_ERROR_STATUS: 1}, 2)
+        result = measure.passes(warm, {200: 1, measure.CONNECTION_ERROR_STATUS: 1}, 2, NO_COLD_STARTS)
 
         self.assertFalse(result)
 
     def test_should_fail_when_the_warm_p95_is_over_budget(self):
         warm = measure.summarise([measure.WARM_P95_BUDGET_MS + 1.0] * 20)
 
-        result = measure.passes(warm, {404: 20}, 20)
+        result = measure.passes(warm, {404: 20}, 20, NO_COLD_STARTS)
 
         self.assertFalse(result)
+
+    def test_should_fail_when_the_cold_start_p95_is_over_budget(self):
+        warm = measure.summarise([10.0] * 20)
+        cold_start = measure.summarise([measure.COLD_START_P95_BUDGET_MS + 1.0] * 20)
+
+        result = measure.passes(warm, {200: 20}, 20, cold_start)
+
+        self.assertFalse(result)
+
+    def test_should_pass_when_the_cold_starts_are_within_budget(self):
+        warm = measure.summarise([10.0] * 20)
+        cold_start = measure.summarise([measure.COLD_START_P95_BUDGET_MS - 1.0] * 20)
+
+        result = measure.passes(warm, {200: 20}, 20, cold_start)
+
+        self.assertTrue(result)
 
     def test_should_pass_within_budget_with_expected_statuses_only(self):
         warm = measure.summarise([10.0, 20.0, 30.0])
 
-        result = measure.passes(warm, {200: 2, 404: 1}, 3)
+        result = measure.passes(warm, {200: 2, 404: 1}, 3, NO_COLD_STARTS)
 
         self.assertTrue(result)
 
@@ -250,7 +267,7 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(rows[2], "| Warm p50 / p95 / p99, client-side over one connection | 20 / 30 / 30 ms |")
         self.assertEqual(rows[3], "| Gateway latency p50 / p95 / p99 | 11 / 12 / 13 ms |")
         self.assertEqual(rows[4], "| Gateway integration latency p50 / p95 / p99 | 1 / 2 / 3 ms |")
-        self.assertIn("550 ms, budget 1000 ms, within (1 restores)", rows[5])
+        self.assertIn("550 ms, budget 2500 ms, within (1 restores)", rows[5])
         self.assertEqual(rows[6], "| SnapStart restore p95 | 400 ms |")
         self.assertEqual(rows[7], "| First invocation after a restore, p95 | 150 ms |")
         self.assertEqual(rows[8], "| Cold init p95, without SnapStart | 2500 ms (1 inits) |")

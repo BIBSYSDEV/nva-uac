@@ -26,13 +26,14 @@ python3 -I fitness/measure.py \
   overrides it.
 
 It writes `results/<date>.md`, resolved relative to the script, with each measure against its
-budget, and exits non-zero when the gate fails: the warm p95 over budget, fewer than 95 % of the
-run's requests in the function's logs, any response status outside 200 and 404, or any connection
-error or timeout. The warm budget is held against the durations the function reported for the
-run's own requests, read from its logs `--settle` seconds after the last one, so the network
-between the script and the API does not count. The requests are picked by the time they were
-logged, so those of other callers during the run are counted too. Results are committed, so the
-numbers that settle D10 in the Phase 0 record are in the repository.
+budget, and exits non-zero when the gate fails: the warm p95 over budget, the cold starts of the
+window over theirs, fewer than 95 % of the run's requests in the function's logs, any response
+status outside 200 and 404, or any connection error or timeout. The warm budget is held against
+the durations the function reported for the run's own requests, read from its logs `--settle`
+seconds after the last one, so the network between the script and the API does not count. The
+requests are picked by the time they were logged, so those of other callers during the run are
+counted too. Results are committed, so the numbers that settle D10 in the Phase 0 record are in
+the repository.
 
 The gateway's integration latency runs from the gateway passing a request on until the response
 is back, a restore included; its latency adds the gateway's own time. Each is measured over one
@@ -48,10 +49,11 @@ if slightly optimistic. Re-run against real identifiers once data is there.
 A cold start with SnapStart is the restore plus the invocation it was for, which carries what
 the function sets up on its first request. The function logs in JSON, so both are in that
 invocation's `platform.report` event, as `restoreDurationMs` and `durationMs`; the report gives
-their sum against the cold start budget, and each on its own. To measure cold starts
-deliberately, deploy so a new version is published, since the API invokes the alias `live`, send
-a burst of parallel requests, then run the script. An `initDurationMs` is a cold start without
-SnapStart, which the alias never has.
+their sum against the cold start budget, and each on its own. The budget is 2 500 ms at p95 for
+twenty parallel requests against a newly published version (ADR 0008). To measure it, deploy so a
+new version is published, since the API invokes the alias `live`, send twenty requests at once,
+then run the script with `--hours 1`, so that the window holds those cold starts and no older
+ones. An `initDurationMs` is a cold start without SnapStart, which the alias never has.
 
 The unit tests of the gate, the error counting, the function resolution, the log parsing and
 the report run with the standard library:
