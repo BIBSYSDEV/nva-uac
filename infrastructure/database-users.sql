@@ -2,7 +2,9 @@
 -- or as the owner of the database outside AWS; it is safe to run again. Roles belong to the
 -- cluster, so this is no Flyway migration, and the migrations never name these users.
 -- uac_migrator owns the schemas and their tables and views; Flyway and the rehearsal run as it.
--- uac_app reads and writes rows in public, except Flyway's history, and reaches no other schema.
+-- uac_app reads and writes rows in public and reaches no other schema. It loses its rights on
+-- Flyway's history only if the history exists when the script runs, so on a new database run it
+-- again after the first migration.
 
 DO $$
 BEGIN
