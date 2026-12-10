@@ -18,6 +18,9 @@ What was done:
   on 9 December 2026, behind a REST API on the shared domain (ADR 0006), with the data tier in
   the network of ADR 0007. In both environments a request with a backend client's token is
   answered from the database through the proxy.
+- The function logs in to the proxy with an IAM token, which a credentials provider signs when
+  the pool opens a connection. An instance restored sixteen hours after its version was
+  published signed a new one and answered from the database.
 - One rehearsal in each environment staged and loaded every unit from the same extract of
   Cristin's test database: 33 235 units and 50 051 names. Both reconciliation reports were clean.
 - The fitness script measured both environments on that data, with a lookup by id. The function

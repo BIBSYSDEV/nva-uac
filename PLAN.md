@@ -235,8 +235,8 @@ representations are produced by Titanium JSON-LD or by direct serialisation.
   domain from `/NVA/ApiDomain` through a base path mapping (ADR 0006).
 - One Lambda, Java 25, SnapStart, Amazon Lambda REST extension (D7), published alias. arm64 with
   2048 MB of memory, as measured in Phase 0 (ADR 0008).
-- Lambda in a VPC (D14) with RDS Proxy and IAM authentication to the proxy. The Agroal pool
-  needs a credentials provider that refreshes the IAM token.
+- Lambda in a VPC (D14) with RDS Proxy and IAM authentication to the proxy. A credentials
+  provider signs an IAM token when the Agroal pool opens a connection.
 - Aurora PostgreSQL Serverless v2 in every environment (D15): one writer and one reader in
   two AZs. Dev and test run at the minimum half ACU; production starts at a minimum sized from
   the Phase 0 fitness run, with the maximum set well above it. Scale-to-zero is not available
@@ -366,7 +366,7 @@ Phase 2 before Phase 4 is deliberate: the identity-service contract is four requ
 | Per-branch stacks with a database.                                                                      | Shared dev cluster with a schema per branch (section 7.1). Revisit if provisioning time or isolation becomes a problem.                                                             |
 | Quarkus with the shared nva Gradle plugins, Error Prone, Spotless and JaCoCo at 100 %.                  | Proven in Phase 0 before any slice is built. Generated classes excluded from coverage.                                                                                              |
 | Java cold start on Lambda for "very quick" lookups.                                                     | SnapStart with a warm-up: 1.3 s alone, 1.6 to 2.1 s p95 for twenty at once (ADR 0008). Native image is the escalation (D10). Checked against the login's limits before Phase 2.     |
-| IAM authentication to RDS Proxy from the Agroal pool.                                                   | Credentials provider that refreshes the token; proven in Phase 0.                                                                                                                   |
+| IAM authentication to RDS Proxy from the Agroal pool.                                                   | Settled in Phase 0 (ADR 0008): the credentials provider signs an IAM token when the pool opens a connection.                                                                        |
 | HTTP API v2 mapping on the shared REST-era custom domain.                                               | Settled by ADR 0006: the shared domain is edge-optimized, so the API is a REST API. |
 | Scope names and the Cognito resource server (D12).                                                      | Settled by ADR 0008: the contract names the scopes; the pull request to nva-identity-service is merged before Phase 2 (NP-52538).                                                   |
 | Volume: persons, employments and projects in Cristin are large.                                         | Fitness tests run on rehearsal data from Phase 0 on.                                                                                                                                |
