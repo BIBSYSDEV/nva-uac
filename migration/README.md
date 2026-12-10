@@ -25,14 +25,16 @@ The rehearsed migration from Cristin (D2), in two halves.
    rehearsal fails unless the report is clean.
 
 The staging tables hold the extract untouched, so what was sent can be compared with what was
-loaded. The real tables must be empty before a rehearsal, and nothing empties them yet.
+loaded. A rehearsal replaces what the real tables hold, so it can run again in the same
+environment.
 
 ## The parts
 
 `src/main/resources/staging/units.sql` creates the staging tables: `unit` with each unit's own
 claim of a parent, `unit_name`, and `unit_part` with each parent's listing of its parts.
-`UnitLoader` loads units and their names in one transaction into an empty target, parents before
-children by the `partOf` relation; nothing is read from the identifiers (ADR 0003).
+`UnitLoader` replaces the units and their names in one transaction, parents before children by
+the `partOf` relation; nothing is read from the identifiers (ADR 0003). It deletes rather than
+truncates, so the function reads the old units until the commit.
 `UnitReconciliation` compares the counts, finds what cannot be loaded, and fails the rehearsal
 when the two directions disagree (ADR 0004). Cristin's database holds the hierarchy once, so both
 directions are extracted from the same columns, and the comparison guards the extract and the

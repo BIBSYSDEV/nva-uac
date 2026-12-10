@@ -22,9 +22,14 @@ import org.jooq.Record3;
 import org.jooq.impl.DSL;
 
 /**
- * Loads staged units and their names into the real tables, in one transaction, into an empty
- * target. Every staged row becomes a {@link Unit} first, so the domain's invariants decide what is
- * loaded; the database constraints then agree by construction.
+ * Replaces the units and names in the real tables with those staged, in one transaction, so a
+ * failed load leaves what the tables held. Every staged row becomes a {@link Unit} first, so the
+ * domain's invariants decide what is loaded; the database constraints then agree by construction.
+ * The rows are deleted rather than truncated, so readers keep seeing the old units until the commit
+ * instead of waiting for a lock.
+ *
+ * <p>Nothing refers to a unit yet. Once a table does, deleting a unit it refers to fails the load,
+ * and the load must then keep the units that stay instead of replacing every one.
  *
  * <p>Parents are inserted before their children, in the order the {@code partOf} relation gives and
  * not in any order read from the identifiers (ADR 0003); a parent that is not staged, or a cycle of
@@ -34,8 +39,6 @@ import org.jooq.impl.DSL;
  */
 public final class UnitLoader {
 
-  public static final String TARGET_NOT_EMPTY =
-      "The unit tables must be empty before a load; drop and migrate the schema first";
   public static final String PARENT_NOT_STAGED = "A staged unit names a parent that is not staged";
   public static final String PARENTS_FORM_A_CYCLE = "The staged parents form a cycle";
   public static final String UNIT_WITHOUT_NAME = "A staged unit has no name in any language";
@@ -47,11 +50,11 @@ public final class UnitLoader {
   }
 
   /**
-   * Loads everything staged.
+   * Replaces what the real tables hold with everything staged.
    *
    * @return the number of units loaded
-   * @throws IllegalStateException if the target already holds units, a staged unit has no name, a
-   *     staged parent is not staged itself, or the staged parents form a cycle
+   * @throws IllegalStateException if a staged unit has no name, a staged parent is not staged
+   *     itself, or the staged parents form a cycle
    * @throws no.sikt.nva.uac.shared.InvalidIdentifierException if a staged identifier is malformed
    * @throws no.sikt.nva.uac.shared.InvalidValueException if a staged unit or name breaks an
    *     invariant
@@ -62,10 +65,9 @@ public final class UnitLoader {
 
   private int loadWithin(Configuration transaction) {
     var inTransaction = DSL.using(transaction);
-    if (inTransaction.fetchExists(UNIT)) {
-      throw new IllegalStateException(TARGET_NOT_EMPTY);
-    }
     var units = stagedUnits(inTransaction);
+    // The names go with their units (ON DELETE CASCADE)
+    inTransaction.deleteFrom(UNIT).execute();
     units.forEach(unit -> insert(inTransaction, unit));
     return units.size();
   }

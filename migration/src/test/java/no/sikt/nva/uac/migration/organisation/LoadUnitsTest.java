@@ -122,7 +122,33 @@ class LoadUnitsTest {
 
     assertThat(output.toString(StandardCharsets.UTF_8))
         .contains("## Before the load", "Units not loaded: 1 (" + UIO + ")")
-        .contains("## After the load", "Loaded 1 units.", "Clean.");
+        .contains("## After the load", "Removed 0 units and loaded 1.", "Clean.");
+  }
+
+  @Test
+  void shouldSayHowManyUnitsTheLoadReplaced() {
+    stageUnit(UIO, null);
+    stageName(UIO, NAME_OF_UIO);
+    LoadUnits.run(sql, DISCARDED);
+    var output = new ByteArrayOutputStream();
+
+    LoadUnits.run(sql, new PrintStream(output, true, StandardCharsets.UTF_8));
+
+    assertThat(output.toString(StandardCharsets.UTF_8)).contains("Removed 1 units and loaded 1.");
+  }
+
+  @Test
+  void shouldBeCleanWhenRunAgainOnLoadedTables() {
+    stageUnit(UIO, null);
+    stageName(UIO, NAME_OF_UIO);
+    stageUnit(FACULTY, UIO);
+    stageName(FACULTY, "Det matematisk-naturvitenskapelige fakultet");
+    stagePart(UIO, FACULTY);
+    LoadUnits.run(sql, DISCARDED);
+
+    var again = LoadUnits.run(sql, DISCARDED);
+
+    assertThat(again.isClean()).isTrue();
   }
 
   @Test
