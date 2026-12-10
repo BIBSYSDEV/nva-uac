@@ -81,6 +81,22 @@ class UnitLoaderTest {
   }
 
   @Test
+  void shouldKeepWhatTheTablesHeldWhenNothingIsStaged() {
+    loadedBefore(TOP_UNIT_OF_UIO, "Et navn som skal bli stående");
+
+    var unitsAfterFailedLoad = unitsAfterFailedLoad();
+
+    assertThat(unitsAfterFailedLoad).containsExactly(TOP_UNIT_OF_UIO);
+  }
+
+  @Test
+  void shouldSayWhyALoadWithNothingStagedIsRefused() {
+    assertThatThrownBy(loader::load)
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessage(UnitLoader.NOTHING_STAGED);
+  }
+
+  @Test
   void shouldKeepWhatTheTablesHeldWhenAnInsertFailsAfterTheDelete() {
     loadedBefore(A_UNIT_WITHIN_UIO, "En enhet");
     stageNamedUnit(TOP_UNIT_OF_UIO, null, null);
