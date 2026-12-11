@@ -29,8 +29,10 @@ import org.jooq.impl.DSL;
  * rather than truncated, so readers keep seeing the old units until the commit instead of waiting
  * for a lock.
  *
- * <p>Nothing refers to a unit yet. Once a table does, deleting a unit it refers to fails the load,
- * and the load must then keep the units that stay instead of replacing every one.
+ * <p>The load makes the tables equal to what is staged, on purpose, so a shorter extract removes
+ * units. A table derived from the units, such as their successors, is rebuilt in the same
+ * transaction. Once a table with data of its own refers to a unit (employments, Phase 2), deleting
+ * a unit it refers to fails the load, and the load must then keep the units that stay.
  *
  * <p>Parents are inserted before their children, in the order the {@code partOf} relation gives and
  * not in any order read from the identifiers (ADR 0003); a parent that is not staged, or a cycle of

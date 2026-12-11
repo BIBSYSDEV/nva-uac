@@ -26,7 +26,9 @@ The rehearsed migration from Cristin (D2), in two halves.
 
 The staging tables hold the extract untouched, so what was sent can be compared with what was
 loaded. A rehearsal replaces what the real tables hold, so it can run again in the same
-environment.
+environment. It makes them equal to what is staged, so a shorter extract removes units; the report
+says how many. Start it after a deploy has finished: the load is one transaction, so a migration
+that alters `unit` meanwhile waits for it, and the function's reads queue behind the migration.
 
 ## The parts
 
