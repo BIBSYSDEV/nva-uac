@@ -384,7 +384,7 @@ Phase 2 before Phase 4 is deliberate: the identity-service contract is four requ
 | Personal data lifecycle (retention, erasure) once nva-uac is system of record.                          | Owner to be named; rules decided before Phase 5 adds person writes. Not in section 3 until then.                                                                                    |
 | Who may create persons with NIN, and the "person is caller" rules [4.6], stay in the NVA services (D3). | Document the scope-to-role mapping in the OpenAPI description so both sides agree.                                                                                                  |
 | PostgreSQL extensions on all three targets (section 5.2).                                               | Confirm `ltree` and full-text search are available on the EKS and private-cloud databases before Phase 1.                                                                           |
-| Active units under a unit that is not active (NP-52610).                                                | A unit that is not active should have no active parts. Cristin's data has some, and its API gives them the nearest active unit above as parent. Counted, decided before Phase 1.    |
+| Active units under a unit that is not active (NP-52610).                                                | Settled by ADR 0009: a unit keeps the parent Cristin has, active or not. The 44 such units in production are data errors, listed by the reconciliation and corrected in Cristin.    |
 
 ## 12. Definition of done for the whole project
 
