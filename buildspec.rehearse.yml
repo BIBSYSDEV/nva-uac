@@ -2,8 +2,8 @@ version: 0.2
 
 # One rehearsal of the migration (D2), in the rehearsal project the application stack defines,
 # inside the data tier's VPC: stage the extract's files from EXTRACT_LOCATION, load, reconcile,
-# and keep the report as the build's artefact. The target tables must be empty; drop and migrate
-# the schema first. Start it by hand:
+# and keep the report as the build's artefact. The load replaces what the real tables hold, so a
+# rehearsal can run again. Start it by hand:
 #   aws codebuild start-build --project-name <stack>-rehearsal
 
 env:
