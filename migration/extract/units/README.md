@@ -36,6 +36,10 @@ Everything comes from the table `FRIDA.STED`.
 - **The hierarchy is one relation in Cristin.** `unit_part.csv` is the parent of `unit.csv` read
   the other way. The reconciliation of the two directions can therefore not find a fault in the
   source, only in the extract and the transfer.
+- **A unit keeps the parent the database has, active or not** (ADR 0009). The Cristin API gives
+  an active unit under a parent that is not active the nearest active unit above instead. On
+  11 December 2026 44 units in production and 40 in the test database were in that state, and
+  they are errors in the data.
 - **Left out:** contact fields, addresses, URLs, country, institution type, organisational
   level, status flags, validity dates and the successor (`..._ERSTATTES_AV`). The unit model has
   no place for them yet.
@@ -84,16 +88,6 @@ of 7 December 2026 held 33 235 units and 50 051 names.
   API returns them like that today, and nva-cristin-service passes them on, so copying them as
   they are changes nothing for NVA. Tidying them is a choice about data quality, still to be
   made.
-
-- **The hierarchy the Cristin API serves.** ADR 0004 expects the extract to stage Cristin's two
-  directions from two fields and the rehearsal to count where they disagree. The database has one
-  field, so that count is zero by construction and says nothing about the source. The
-  disagreement comes from the Cristin API, as seen for the University of Oslo on 8 December
-  2026: it leaves units that are not active out of a parent's parts, and gives their active
-  children the nearest active unit above as parent. `185.29.1.0` has `185.29.0.0` as parent in
-  the database and `185.90.0.0` in the API. How many units this touches is not counted. Whether
-  nva-uac serves the relation as it is stored or as the API shows it is decided with `active`,
-  in a record that supersedes ADR 0004 where it speaks of the extract.
 
 - **Closed units and successors.** 551 units are marked as not in use, and 64 have expired but
   are still in use. `active` and `replacedBy` on a unit are proposed for Phase 1. What active
