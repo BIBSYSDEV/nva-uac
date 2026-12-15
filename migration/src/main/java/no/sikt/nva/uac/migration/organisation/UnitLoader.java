@@ -126,7 +126,7 @@ public final class UnitLoader {
             .orElseThrow(() -> failure(UNIT_WITHOUT_NAME, identifier)),
         Optional.ofNullable(row.value3()),
         Optional.ofNullable(row.value2()).map(UnitIdentifier::parse),
-        Optional.of(stagedCountry(row.value4(), identifier)));
+        stagedCountry(row.value4(), identifier));
   }
 
   private static CountryCode stagedCountry(String code, UnitIdentifier identifier) {
@@ -163,7 +163,7 @@ public final class UnitLoader {
             unit.identifier().toString(),
             unit.acronym().orElse(null),
             unit.partOf().map(UnitIdentifier::toString).orElse(null),
-            unit.country().map(CountryCode::value).orElse(null))
+            unit.country().value())
         .execute();
     unit.name()
         .byLanguage()

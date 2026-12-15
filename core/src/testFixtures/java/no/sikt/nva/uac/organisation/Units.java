@@ -11,7 +11,7 @@ import no.sikt.nva.uac.shared.LanguageTaggedText;
 public final class Units {
 
   private static final LanguageTag NORWEGIAN_BOKMAAL = new LanguageTag("nb");
-  private static final Optional<CountryCode> NORWAY = Optional.of(new CountryCode("NO"));
+  private static final CountryCode NORWAY = new CountryCode("NO");
 
   private Units() {
     // NO-OP
@@ -35,12 +35,6 @@ public final class Units {
         Optional.empty(),
         Optional.of(parent.identifier()),
         NORWAY);
-  }
-
-  /** The same unit as it was loaded before the extract carried the country. */
-  public static Unit withoutCountry(Unit unit) {
-    return new Unit(
-        unit.identifier(), unit.name(), unit.acronym(), unit.partOf(), Optional.empty());
   }
 
   private static Labels named(String name) {

@@ -25,6 +25,7 @@ class OrganisationSchemaTest {
   private static final String FACULTY_AT_UIO = "185.15.0.0";
   private static final String NORWEGIAN_BOKMAAL = "nb";
   private static final String NAME = "Universitetet i Oslo";
+  private static final String NORWAY = "NO";
 
   private static MigratedDatabase database;
   private DSLContext sql;
@@ -55,8 +56,8 @@ class OrganisationSchemaTest {
   @ValueSource(strings = {"", " ", "\t", "\n", " \t\r\n "})
   void shouldRejectBlankAcronym(String blank) {
     assertThatThrownBy(() ->
-            sql.insertInto(UNIT, UNIT.IDENTIFIER, UNIT.ACRONYM)
-                .values(TOP_UNIT_OF_UIO, blank)
+            sql.insertInto(UNIT, UNIT.IDENTIFIER, UNIT.ACRONYM, UNIT.COUNTRY)
+                .values(TOP_UNIT_OF_UIO, blank, NORWAY)
                 .execute())
         .isInstanceOf(DataAccessException.class);
   }
@@ -76,16 +77,16 @@ class OrganisationSchemaTest {
 
   @Test
   void shouldAcceptUnitInACountry() {
-    insertRootIn(TOP_UNIT_OF_UIO, "NO");
+    insertRootIn(TOP_UNIT_OF_UIO, NORWAY);
 
     assertThat(sql.fetchValue(UNIT.COUNTRY)).isEqualTo("NO");
   }
 
   @Test
-  void shouldAcceptUnitWithoutCountryUntilEveryUnitIsLoadedWithOne() {
-    insertRoot(TOP_UNIT_OF_UIO);
-
-    assertThat(sql.fetchCount(UNIT, UNIT.COUNTRY.isNull())).isEqualTo(1);
+  void shouldRejectUnitWithoutCountry() {
+    assertThatThrownBy(
+            () -> sql.insertInto(UNIT, UNIT.IDENTIFIER).values(TOP_UNIT_OF_UIO).execute())
+        .isInstanceOf(DataAccessException.class);
   }
 
   @Test
@@ -163,7 +164,7 @@ class OrganisationSchemaTest {
   }
 
   private void insertRoot(String identifier) {
-    sql.insertInto(UNIT, UNIT.IDENTIFIER).values(identifier).execute();
+    insertRootIn(identifier, NORWAY);
   }
 
   private void insertRootIn(String identifier, String country) {
@@ -171,8 +172,8 @@ class OrganisationSchemaTest {
   }
 
   private void insertUnit(String identifier, String parent) {
-    sql.insertInto(UNIT, UNIT.IDENTIFIER, UNIT.PARENT_IDENTIFIER)
-        .values(identifier, parent)
+    sql.insertInto(UNIT, UNIT.IDENTIFIER, UNIT.PARENT_IDENTIFIER, UNIT.COUNTRY)
+        .values(identifier, parent, NORWAY)
         .execute();
   }
 

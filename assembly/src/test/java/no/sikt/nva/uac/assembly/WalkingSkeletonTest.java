@@ -52,9 +52,14 @@ class WalkingSkeletonTest {
     assertThat(response.jsonPath().getMap(WHOLE_BODY))
         .isEqualTo(
             Map.of(
-                "id", FACULTY,
-                "name", Map.of("en", "Faculty of Mathematics and Natural Sciences"),
-                "partOf", UIO));
+                "id",
+                FACULTY,
+                "name",
+                Map.of("en", "Faculty of Mathematics and Natural Sciences"),
+                "partOf",
+                UIO,
+                "country",
+                "NO"));
   }
 
   @Test
@@ -63,6 +68,14 @@ class WalkingSkeletonTest {
 
     assertThat(response.jsonPath().getMap(WHOLE_BODY))
         .isEqualTo(
-            Map.of("id", UIO, "name", Map.of("nb", "Universitetet i Oslo"), "acronym", "UiO"));
+            Map.of(
+                "id",
+                UIO,
+                "name",
+                Map.of("nb", "Universitetet i Oslo"),
+                "acronym",
+                "UiO",
+                "country",
+                "NO"));
   }
 }
