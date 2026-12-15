@@ -37,6 +37,12 @@ public final class Units {
         NORWAY);
   }
 
+  /** The same unit as it was loaded before the extract carried the country. */
+  public static Unit withoutCountry(Unit unit) {
+    return new Unit(
+        unit.identifier(), unit.name(), unit.acronym(), unit.partOf(), Optional.empty());
+  }
+
   private static Labels named(String name) {
     return Labels.from(List.of(new LanguageTaggedText(NORWEGIAN_BOKMAAL, name)));
   }
