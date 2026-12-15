@@ -515,15 +515,15 @@ What that answer holds and nva-uac does not yet serve:
 
 The country, `active` and `replacedBy` come together, since all three change the extract.
 
-| #   | Slice                                                                            | Issue              | Needs   |
-| --- | -------------------------------------------------------------------------------- | ------------------ | ------- |
-| 1   | The unit load can be repeated, for when the extract changes                      | NP-52621           | none    |
-| 2   | Country, `active` and `replacedBy` on the unit: extract, model, schema, API      | NP-52622, NP-52610 | 1       |
-| 3   | Get with the chain to the top and the subtree                                    | NP-52623           | none    |
-| 4   | Search by name                                                                   | NP-52624           | 2       |
-| 5   | The institution of a unit, and the Norwegian units for the file                  | NP-52625, NP-52626 | 2, 3    |
-| 6   | nva-cristin-service reads from nva-uac behind a switch: get, search, the file    | NP-52627, NP-52202 | 3, 4, 5 |
-| 7   | Test: rollout, units loaded, the switch turned on                                | NP-52588           | 6       |
+| #   | Slice                                                                                    | Issue              | Needs   |
+| --- | ---------------------------------------------------------------------------------------- | ------------------ | ------- |
+| 1   | The unit load can be repeated, for when the extract changes                              | NP-52621           | none    |
+| 2   | Country, `active` and `replacedBy` on the unit: extract, model, schema, API              | NP-52622, NP-52610 | 1       |
+| 3   | Get with the chain to the top and the subtree                                            | NP-52623           | none    |
+| 4   | Search by name                                                                           | NP-52624           | 2       |
+| 5   | The institution of a unit, and the Norwegian units for `units-norway.json`               | NP-52625, NP-52626 | 2, 3    |
+| 6   | nva-cristin-service reads from nva-uac behind a switch: get, search, `units-norway.json` | NP-52627, NP-52202 | 3, 4, 5 |
+| 7   | Test: rollout, units loaded, the switch turned on                                        | NP-52588           | 6       |
 
 Slice 3 and the chain of slices 1, 2 and 4 can run side by side. Slice 5 waits for 2 and 3.
 Slice 6 starts against the lookup that exists and grows with the others.
