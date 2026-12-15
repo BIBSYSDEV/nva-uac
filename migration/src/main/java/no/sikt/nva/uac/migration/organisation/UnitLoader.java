@@ -118,7 +118,8 @@ public final class UnitLoader {
         Optional.ofNullable(names.get(row.value1()))
             .orElseThrow(() -> failure(UNIT_WITHOUT_NAME, identifier)),
         Optional.ofNullable(row.value3()),
-        Optional.ofNullable(row.value2()).map(UnitIdentifier::parse));
+        Optional.ofNullable(row.value2()).map(UnitIdentifier::parse),
+        Optional.empty());
   }
 
   private static int depth(Unit unit, Map<UnitIdentifier, Unit> staged) {
