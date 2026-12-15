@@ -184,8 +184,12 @@ class LoadUnitsTest {
   }
 
   private void stageUnit(String identifier, String parent) {
-    sql.insertInto(StagedUnits.UNIT, StagedUnits.IDENTIFIER, StagedUnits.PARENT_IDENTIFIER)
-        .values(identifier, parent)
+    sql.insertInto(
+            StagedUnits.UNIT,
+            StagedUnits.IDENTIFIER,
+            StagedUnits.PARENT_IDENTIFIER,
+            StagedUnits.COUNTRY)
+        .values(identifier, parent, "NO")
         .execute();
   }
 

@@ -27,6 +27,7 @@ class UnitLoaderTest {
   private static final String FACULTY = "185.15.0.0";
   private static final String NOT_STAGED = "185.99.0.0";
   private static final String ACRONYM_OF_UIO = "UiO";
+  private static final String NORWAY = "NO";
   private static final String NORWEGIAN_BOKMAAL = "nb";
   private static final String ENGLISH = "en";
   private static final String ENGLISH_NAME_OF_UIO = "University of Oslo";
@@ -123,6 +124,24 @@ class UnitLoaderTest {
     assertThatThrownBy(loader::load)
         .isInstanceOf(IllegalStateException.class)
         .hasMessage(UnitLoader.UNIT_WITHOUT_NAME + ": " + FACULTY);
+  }
+
+  @Test
+  void shouldRejectStagedUnitWithoutACountry() {
+    stageNamedUnit(FACULTY, null, null);
+    stagedCountryOf(FACULTY, null);
+
+    assertThatThrownBy(loader::load)
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessage(UnitLoader.UNIT_WITHOUT_COUNTRY + ": " + FACULTY);
+  }
+
+  @Test
+  void shouldRejectMalformedStagedCountry() {
+    stageNamedUnit(FACULTY, null, null);
+    stagedCountryOf(FACULTY, "no");
+
+    assertThatThrownBy(loader::load).isInstanceOf(InvalidValueException.class);
   }
 
   @Test
@@ -225,6 +244,17 @@ class UnitLoaderTest {
   }
 
   @Test
+  void shouldLoadTheCountryOfEveryUnit() {
+    stageNamedUnit(TOP_UNIT_OF_UIO, null, null);
+    stageNamedUnit(FACULTY, TOP_UNIT_OF_UIO, null);
+
+    loader.load();
+
+    assertThat(loadedCountries())
+        .containsExactlyInAnyOrderEntriesOf(Map.of(TOP_UNIT_OF_UIO, NORWAY, FACULTY, NORWAY));
+  }
+
+  @Test
   void shouldLoadEveryStagedNameInItsLanguage() {
     stageUnit(TOP_UNIT_OF_UIO, null, ACRONYM_OF_UIO);
     stageName(TOP_UNIT_OF_UIO, NORWEGIAN_BOKMAAL, "Universitetet i Oslo");
@@ -265,6 +295,12 @@ class UnitLoaderTest {
         .fetchMap(UNIT.IDENTIFIER, UNIT.ACRONYM);
   }
 
+  private Map<String, String> loadedCountries() {
+    return sql.select(UNIT.IDENTIFIER, UNIT.COUNTRY)
+        .from(UNIT)
+        .fetchMap(UNIT.IDENTIFIER, UNIT.COUNTRY);
+  }
+
   private Map<String, String> loadedNamesOf(String identifier) {
     return sql.select(UNIT_LABEL.LANGUAGE, UNIT_LABEL.TEXT)
         .from(UNIT_LABEL)
@@ -289,8 +325,16 @@ class UnitLoaderTest {
             StagedUnits.UNIT,
             StagedUnits.IDENTIFIER,
             StagedUnits.PARENT_IDENTIFIER,
-            StagedUnits.ACRONYM)
-        .values(identifier, parent, acronym)
+            StagedUnits.ACRONYM,
+            StagedUnits.COUNTRY)
+        .values(identifier, parent, acronym, NORWAY)
+        .execute();
+  }
+
+  private void stagedCountryOf(String identifier, String country) {
+    sql.update(StagedUnits.UNIT)
+        .set(StagedUnits.COUNTRY, country)
+        .where(StagedUnits.IDENTIFIER.eq(identifier))
         .execute();
   }
 

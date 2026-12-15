@@ -13,12 +13,13 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import no.sikt.nva.uac.organisation.Unit;
 import no.sikt.nva.uac.organisation.UnitIdentifier;
+import no.sikt.nva.uac.shared.CountryCode;
 import no.sikt.nva.uac.shared.Labels;
 import no.sikt.nva.uac.shared.LanguageTag;
 import no.sikt.nva.uac.shared.LanguageTaggedText;
 import org.jooq.Configuration;
 import org.jooq.DSLContext;
-import org.jooq.Record3;
+import org.jooq.Record4;
 import org.jooq.impl.DSL;
 
 /**
@@ -47,6 +48,7 @@ public final class UnitLoader {
   public static final String PARENT_NOT_STAGED = "A staged unit names a parent that is not staged";
   public static final String PARENTS_FORM_A_CYCLE = "The staged parents form a cycle";
   public static final String UNIT_WITHOUT_NAME = "A staged unit has no name in any language";
+  public static final String UNIT_WITHOUT_COUNTRY = "A staged unit has no country";
 
   private final DSLContext sql;
 
@@ -58,8 +60,8 @@ public final class UnitLoader {
    * Replaces what the real tables hold with everything staged.
    *
    * @return the number of units loaded
-   * @throws IllegalStateException if nothing is staged, a staged unit has no name, a staged parent
-   *     is not staged itself, or the staged parents form a cycle
+   * @throws IllegalStateException if nothing is staged, a staged unit has no name or no country, a
+   *     staged parent is not staged itself, or the staged parents form a cycle
    * @throws no.sikt.nva.uac.shared.InvalidIdentifierException if a staged identifier is malformed
    * @throws no.sikt.nva.uac.shared.InvalidValueException if a staged unit or name breaks an
    *     invariant
@@ -85,7 +87,11 @@ public final class UnitLoader {
     var names = stagedNames(sql);
     var staged =
         sql
-            .select(StagedUnits.IDENTIFIER, StagedUnits.PARENT_IDENTIFIER, StagedUnits.ACRONYM)
+            .select(
+                StagedUnits.IDENTIFIER,
+                StagedUnits.PARENT_IDENTIFIER,
+                StagedUnits.ACRONYM,
+                StagedUnits.COUNTRY)
             .from(StagedUnits.UNIT)
             .fetch(row -> toUnit(row, names))
             .stream()
@@ -111,7 +117,8 @@ public final class UnitLoader {
         .collect(Collectors.toMap(Map.Entry::getKey, entry -> Labels.from(entry.getValue())));
   }
 
-  private static Unit toUnit(Record3<String, String, String> row, Map<String, Labels> names) {
+  private static Unit toUnit(
+      Record4<String, String, String, String> row, Map<String, Labels> names) {
     var identifier = UnitIdentifier.parse(row.value1());
     return new Unit(
         identifier,
@@ -119,7 +126,13 @@ public final class UnitLoader {
             .orElseThrow(() -> failure(UNIT_WITHOUT_NAME, identifier)),
         Optional.ofNullable(row.value3()),
         Optional.ofNullable(row.value2()).map(UnitIdentifier::parse),
-        Optional.empty());
+        Optional.of(stagedCountry(row.value4(), identifier)));
+  }
+
+  private static CountryCode stagedCountry(String code, UnitIdentifier identifier) {
+    return Optional.ofNullable(code)
+        .map(CountryCode::new)
+        .orElseThrow(() -> failure(UNIT_WITHOUT_COUNTRY, identifier));
   }
 
   private static int depth(Unit unit, Map<UnitIdentifier, Unit> staged) {
@@ -145,11 +158,12 @@ public final class UnitLoader {
   }
 
   private static void insert(DSLContext sql, Unit unit) {
-    sql.insertInto(UNIT, UNIT.IDENTIFIER, UNIT.ACRONYM, UNIT.PARENT_IDENTIFIER)
+    sql.insertInto(UNIT, UNIT.IDENTIFIER, UNIT.ACRONYM, UNIT.PARENT_IDENTIFIER, UNIT.COUNTRY)
         .values(
             unit.identifier().toString(),
             unit.acronym().orElse(null),
-            unit.partOf().map(UnitIdentifier::toString).orElse(null))
+            unit.partOf().map(UnitIdentifier::toString).orElse(null),
+            unit.country().map(CountryCode::value).orElse(null))
         .execute();
     unit.name()
         .byLanguage()
