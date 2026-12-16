@@ -1,4 +1,4 @@
-package no.sikt.nva.uac.acceptance.organisation;
+package no.sikt.nva.uac.component.organisation;
 
 import static io.restassured.RestAssured.given;
 import static no.sikt.nva.uac.testing.MockIssuer.tokenWithScopes;

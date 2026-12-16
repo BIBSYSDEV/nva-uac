@@ -1,8 +1,8 @@
-# acceptance-tests
+# component-tests
 
-The use cases as a client sees them (plan, section 8): requests through HTTP to the assembled
-service, a PostgreSQL started by Dev Services, and tokens from the mock issuer. It has test code
-only; nothing depends on it and nothing here is deployed. Docker must be running.
+Component tests: the use cases as a client sees them (plan, section 8), through HTTP to the
+assembled service, with a PostgreSQL started by Dev Services and tokens from the mock issuer. It
+has test code only; nothing depends on it and nothing here is deployed. Docker must be running.
 
 What a route answers is asserted here and nowhere else. The HTTP adapter keeps the tests of what
 holds for every route (problems, tokens, the contract), the application modules test only what
