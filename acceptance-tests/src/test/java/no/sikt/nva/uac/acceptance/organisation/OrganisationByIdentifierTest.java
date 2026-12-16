@@ -9,7 +9,6 @@ import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.oidc.server.OidcWiremockTestResource;
 import java.util.Map;
-import no.sikt.nva.uac.http.security.Scopes;
 import no.sikt.nva.uac.persistence.organisation.UnitRows;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,9 +25,11 @@ class OrganisationByIdentifierTest {
   private static final String FACULTY = "185.15.0.0";
   private static final String UNKNOWN = "185.99.0.0";
   private static final String MALFORMED = "185.15";
+  // Written out as the contract names it, so a changed constant in the adapter fails here
+  private static final String READ_SCOPE = "uac/organisation.read";
   private static final String UNRELATED_SCOPE = "uac/project.read";
   private static final String NORWAY = "NO";
-  private static final String READER = tokenWithScopes(Scopes.ORGANISATION_READ);
+  private static final String READER = tokenWithScopes(READ_SCOPE);
   private static final String WHOLE_BODY = "$";
   private static final int BAD_REQUEST = 400;
   private static final int FORBIDDEN = 403;

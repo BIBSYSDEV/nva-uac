@@ -5,7 +5,6 @@ plugins {
 // Test code only: scenarios through HTTP against the assembled service and a PostgreSQL from
 // Dev Services. Nothing depends on this module and nothing here is deployed.
 dependencies {
-    testImplementation(project(':adapter-http'))
     testImplementation(project(':test-support'))
     testImplementation(testFixtures(project(':adapter-persistence-postgres')))
     testImplementation(libs.quarkus.test.oidc.server)
