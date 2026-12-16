@@ -165,11 +165,14 @@ Model first as a graph, then project to tables.
 - **Unit** is a node. `partOf` edges form a tree; the root of a tree is an **Institution**
   (Cristin's `corresponding_unit`). Properties: dotted id, acronym, country, labels per language,
   whether it is active, which is what Cristin calls listed; its end date is not used. A
-  `replacedBy` edge points from a unit that is not active at the unit that took over, never at
-  itself, and that unit may itself have been replaced. An active unit has no such edge. A unit
-  that is gone from Cristin remains as an identifier with its `replacedBy` edge, so that a
-  lookup of it can still lead to the successor. Where Cristin has more than one successor for a
-  unit, nva-uac keeps them and answers as the Cristin API does today, with none.
+  `replacedBy` edge points from a unit at the unit that took over, never at itself, and that
+  unit may itself have been replaced. A lookup follows the edges to the end: the last unit is
+  the successor if it is active, and otherwise, or where the edges form a ring, there is none.
+  An active unit is answered without a successor, but keeps its edge, because the chain from
+  another unit can pass through it. A unit that is gone from Cristin remains as an identifier
+  with its `replacedBy` edge, so that a lookup of it can still lead to the successor. Where
+  Cristin has more than one successor for a unit, nva-uac keeps them and answers as the Cristin
+  API does today, with none.
 - **Person** is a node. Properties: Cristin id, ORCID, names (given, family, preferred
   variants), contact, reserved flag, verified flag, background, place, collaboration, awards.
 - **Employment** is an edge Person → Unit (or Institution) with position code, start, end,
