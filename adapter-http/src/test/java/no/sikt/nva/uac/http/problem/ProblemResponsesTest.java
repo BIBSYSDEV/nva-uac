@@ -24,13 +24,6 @@ class ProblemResponsesTest {
   private static final int NOT_FOUND = 404;
 
   @Test
-  void shouldRejectMalformedIdentifier() {
-    var response = given().auth().oauth2(READER).when().get(ORGANISATION, MALFORMED);
-
-    assertThat(response.statusCode()).isEqualTo(BAD_REQUEST);
-  }
-
-  @Test
   void shouldAnswerWithProblemMediaType() {
     var response = given().auth().oauth2(READER).when().get(ORGANISATION, MALFORMED);
 

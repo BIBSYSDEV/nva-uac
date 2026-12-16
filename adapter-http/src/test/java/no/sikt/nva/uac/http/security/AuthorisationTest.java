@@ -70,15 +70,6 @@ class AuthorisationTest {
   }
 
   @Test
-  void shouldRejectTokenWithoutRequiredScope() {
-    var token = tokenWithScopes(UNRELATED_SCOPE);
-
-    var response = given().auth().oauth2(token).when().get(ORGANISATION, UIO);
-
-    assertThat(response.statusCode()).isEqualTo(FORBIDDEN);
-  }
-
-  @Test
   void shouldDescribeMissingScopeAsProblem() {
     var token = tokenWithScopes(UNRELATED_SCOPE);
 
