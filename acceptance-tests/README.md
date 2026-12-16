@@ -10,5 +10,7 @@ their packaging adds, and core and the persistence adapter test their own layer.
 
 One class per route, with Given, When and Then as blocks separated by a blank line. All classes
 share one start of the application, so none uses a test profile: each profile starts it again.
-The tests write their rows straight into the database, so they do not yet run against a deployed
-stack.
+The tests write their rows straight into the database and run in the build only. Deployed
+environments are tested in
+[nva-api-integration-test](https://github.com/BIBSYSDEV/nva-api-integration-test), where the
+tests of the Cristin API move to nva-uac phase by phase.
