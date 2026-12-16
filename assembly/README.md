@@ -7,5 +7,5 @@ makes this jar a bean archive, so Quarkus discovers its producers from a depende
 adapter carries one for the same reason.
 
 Flyway runs at start only in dev and test mode; deployed environments migrate in the pipeline
-before traffic is shifted. This module has no tests of its own: `acceptance-tests` starts it with
+before traffic is shifted. This module has no tests of its own: `component-tests` starts it with
 a PostgreSQL from Dev Services and asserts what it answers.
