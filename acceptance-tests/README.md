@@ -1,0 +1,14 @@
+# acceptance-tests
+
+The use cases as a client sees them (plan, section 8): requests through HTTP to the assembled
+service, a PostgreSQL started by Dev Services, and tokens from the mock issuer. It has test code
+only; nothing depends on it and nothing here is deployed. Docker must be running.
+
+What a route answers is asserted here and nowhere else. The HTTP adapter keeps the tests of what
+holds for every route (problems, tokens, the contract), the application modules test only what
+their packaging adds, and core and the persistence adapter test their own layer.
+
+One class per route, with Given, When and Then as blocks separated by a blank line. All classes
+share one start of the application, so none uses a test profile: each profile starts it again.
+The tests write their rows straight into the database, so they do not yet run against a deployed
+stack.
