@@ -114,6 +114,30 @@ class UnitReconciliationTest {
   }
 
   @Test
+  void shouldListUnitsWithoutAnActiveState() {
+    stageUnit(UIO, null);
+    stageUnit(FACULTY, UIO);
+    stagedActiveStateOf(UIO, null);
+    stagedActiveStateOf(FACULTY, "J");
+
+    var report = reconciliation.report();
+
+    assertThat(report.unitsWithoutActiveState()).containsExactlyInAnyOrder(UIO, FACULTY);
+  }
+
+  @Test
+  void shouldNotBeCleanWhenAUnitHasNoActiveState() {
+    stageUnit(UIO, null);
+    stageName(UIO, NAME_OF_UIO);
+    new UnitLoader(sql).load();
+    stagedActiveStateOf(UIO, "J");
+
+    var report = reconciliation.report();
+
+    assertThat(report.isClean()).isFalse();
+  }
+
+  @Test
   void shouldListNamesWithoutAUnit() {
     stageName(UIO, NAME_OF_UIO);
 
@@ -223,6 +247,7 @@ class UnitReconciliationTest {
         .contains("| Units | 1 | 0 |")
         .contains("Parents not staged: 1 (" + UNSTAGED_PARENT + ")")
         .contains("Units without a country: none")
+        .contains("Units without an active state: none")
         .contains("Children their parent does not list: 1 (" + FACULTY + ")")
         .contains(
             "Listed children claiming another parent: 1 (" + UIO + " -> " + DISOWNED_UNIT + ")")
@@ -241,7 +266,16 @@ class UnitReconciliationTest {
   }
 
   private void stageUnitWithoutCountry(String identifier) {
-    sql.insertInto(StagedUnits.UNIT, StagedUnits.IDENTIFIER).values(identifier).execute();
+    sql.insertInto(StagedUnits.UNIT, StagedUnits.IDENTIFIER, StagedUnits.ACTIVE)
+        .values(identifier, "true")
+        .execute();
+  }
+
+  private void stagedActiveStateOf(String identifier, String state) {
+    sql.update(StagedUnits.UNIT)
+        .set(StagedUnits.ACTIVE, state)
+        .where(StagedUnits.IDENTIFIER.eq(identifier))
+        .execute();
   }
 
   private void stageName(String identifier, String text) {
