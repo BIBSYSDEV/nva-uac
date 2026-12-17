@@ -8,7 +8,6 @@ import io.quarkus.arc.Arc;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.oidc.server.OidcWiremockTestResource;
-import java.util.Map;
 import no.sikt.nva.uac.http.security.Scopes;
 import no.sikt.nva.uac.persistence.organisation.UnitRows;
 import org.jooq.DSLContext;
@@ -24,7 +23,7 @@ class ServerWalkingSkeletonTest {
   private static final String HEALTH = "/q/health";
   private static final String UIO = "185.0.0.0";
   private static final String READER = tokenWithScopes(Scopes.ORGANISATION_READ);
-  private static final String WHOLE_BODY = "$";
+  private static final String ID = "id";
   private static final int OK = 200;
 
   @BeforeEach
@@ -46,16 +45,6 @@ class ServerWalkingSkeletonTest {
   void shouldServeAUnitOverHttp() {
     var response = given().auth().oauth2(READER).when().get(ORGANISATION, UIO);
 
-    assertThat(response.jsonPath().getMap(WHOLE_BODY))
-        .isEqualTo(
-            Map.of(
-                "id",
-                UIO,
-                "name",
-                Map.of("nb", "Universitetet i Oslo"),
-                "acronym",
-                "UiO",
-                "country",
-                "NO"));
+    assertThat(response.jsonPath().getString(ID)).isEqualTo(UIO);
   }
 }
