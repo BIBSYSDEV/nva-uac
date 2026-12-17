@@ -42,6 +42,7 @@ public final class UnitReconciliation {
         parentsNotStaged(),
         unitsWithoutName(),
         unitsWithoutCountry(),
+        unitsWithoutActiveState(),
         namesWithoutUnit(),
         childrenNotListedByParent(),
         listedChildrenClaimingAnotherParent());
@@ -118,6 +119,14 @@ public final class UnitReconciliation {
     return sql.select(StagedUnits.IDENTIFIER)
         .from(StagedUnits.UNIT)
         .where(StagedUnits.COUNTRY.isNull())
+        .fetchSet(StagedUnits.IDENTIFIER);
+  }
+
+  private Set<String> unitsWithoutActiveState() {
+    return sql.select(StagedUnits.IDENTIFIER)
+        .from(StagedUnits.UNIT)
+        .where(StagedUnits.ACTIVE.isNull())
+        .or(StagedUnits.ACTIVE.notIn(UnitLoader.ACTIVE_STATES.keySet()))
         .fetchSet(StagedUnits.IDENTIFIER);
   }
 

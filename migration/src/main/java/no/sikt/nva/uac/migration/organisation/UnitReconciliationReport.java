@@ -16,6 +16,7 @@ import java.util.Set;
  * @param parentsNotStaged parents named in staging that are not staged themselves
  * @param unitsWithoutName staged units with no staged name in any language
  * @param unitsWithoutCountry staged units with no country
+ * @param unitsWithoutActiveState staged units marked neither true nor false for active
  * @param namesWithoutUnit identifiers with a staged name but no staged unit
  * @param childrenNotListedByParent staged units whose claimed parent does not list them as a part
  * @param listedChildrenClaimingAnotherParent listings, as {@code parent -> child}, whose child
@@ -31,6 +32,7 @@ public record UnitReconciliationReport(
     Set<String> parentsNotStaged,
     Set<String> unitsWithoutName,
     Set<String> unitsWithoutCountry,
+    Set<String> unitsWithoutActiveState,
     Set<String> namesWithoutUnit,
     Set<String> childrenNotListedByParent,
     Set<String> listedChildrenClaimingAnotherParent) {
@@ -47,6 +49,7 @@ public record UnitReconciliationReport(
     parentsNotStaged = Set.copyOf(parentsNotStaged);
     unitsWithoutName = Set.copyOf(unitsWithoutName);
     unitsWithoutCountry = Set.copyOf(unitsWithoutCountry);
+    unitsWithoutActiveState = Set.copyOf(unitsWithoutActiveState);
     namesWithoutUnit = Set.copyOf(namesWithoutUnit);
     childrenNotListedByParent = Set.copyOf(childrenNotListedByParent);
     listedChildrenClaimingAnotherParent = Set.copyOf(listedChildrenClaimingAnotherParent);
@@ -64,6 +67,7 @@ public record UnitReconciliationReport(
         && parentsNotStaged.isEmpty()
         && unitsWithoutName.isEmpty()
         && unitsWithoutCountry.isEmpty()
+        && unitsWithoutActiveState.isEmpty()
         && namesWithoutUnit.isEmpty()
         && childrenNotListedByParent.isEmpty()
         && listedChildrenClaimingAnotherParent.isEmpty();
@@ -85,6 +89,7 @@ public record UnitReconciliationReport(
         FINDING.formatted("Parents not staged", describe(parentsNotStaged)),
         FINDING.formatted("Units without a name", describe(unitsWithoutName)),
         FINDING.formatted("Units without a country", describe(unitsWithoutCountry)),
+        FINDING.formatted("Units without an active state", describe(unitsWithoutActiveState)),
         FINDING.formatted("Names without a unit", describe(namesWithoutUnit)),
         FINDING.formatted(
             "Children their parent does not list", describe(childrenNotListedByParent)),
