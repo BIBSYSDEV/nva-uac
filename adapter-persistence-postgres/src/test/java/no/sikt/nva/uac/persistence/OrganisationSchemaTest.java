@@ -61,6 +61,33 @@ class OrganisationSchemaTest {
         .isInstanceOf(DataAccessException.class);
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"", " ", "N", "no", "No", "N0", "ÆØ"})
+  void shouldRejectMalformedCountry(String malformed) {
+    assertThatThrownBy(() -> insertRootIn(TOP_UNIT_OF_UIO, malformed))
+        .isInstanceOf(DataAccessException.class);
+  }
+
+  @Test
+  void shouldRejectCountryLongerThanACode() {
+    assertThatThrownBy(() -> insertRootIn(TOP_UNIT_OF_UIO, "NOR"))
+        .isInstanceOf(DataAccessException.class);
+  }
+
+  @Test
+  void shouldAcceptUnitInACountry() {
+    insertRootIn(TOP_UNIT_OF_UIO, "NO");
+
+    assertThat(sql.fetchValue(UNIT.COUNTRY)).isEqualTo("NO");
+  }
+
+  @Test
+  void shouldAcceptUnitWithoutCountryUntilEveryUnitIsLoadedWithOne() {
+    insertRoot(TOP_UNIT_OF_UIO);
+
+    assertThat(sql.fetchCount(UNIT, UNIT.COUNTRY.isNull())).isEqualTo(1);
+  }
+
   @Test
   void shouldRejectUnitAsItsOwnParent() {
     assertThatThrownBy(() -> insertUnit(FACULTY_AT_UIO, FACULTY_AT_UIO))
@@ -137,6 +164,10 @@ class OrganisationSchemaTest {
 
   private void insertRoot(String identifier) {
     sql.insertInto(UNIT, UNIT.IDENTIFIER).values(identifier).execute();
+  }
+
+  private void insertRootIn(String identifier, String country) {
+    sql.insertInto(UNIT, UNIT.IDENTIFIER, UNIT.COUNTRY).values(identifier, country).execute();
   }
 
   private void insertUnit(String identifier, String parent) {
