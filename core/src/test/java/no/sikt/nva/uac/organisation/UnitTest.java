@@ -24,7 +24,7 @@ class UnitTest {
   private static final Optional<String> ACRONYM = Optional.of("UiO");
   private static final Optional<String> NO_ACRONYM = Optional.empty();
   private static final Optional<UnitIdentifier> NO_PARENT = Optional.empty();
-  private static final Optional<CountryCode> NORWAY = Optional.of(new CountryCode("NO"));
+  private static final CountryCode NORWAY = new CountryCode("NO");
 
   @Test
   void shouldRejectMissingIdentifier() {
@@ -66,8 +66,8 @@ class UnitTest {
   }
 
   @Test
-  void shouldRejectMissingCountryContainer() {
-    Optional<CountryCode> missing = null;
+  void shouldRejectMissingCountry() {
+    CountryCode missing = null;
 
     assertThatThrownBy(() -> new Unit(TOP_UNIT_OF_UIO, NAME, ACRONYM, NO_PARENT, missing))
         .isInstanceOf(InvalidValueException.class);
@@ -101,14 +101,5 @@ class UnitTest {
         new Unit(FACULTY_AT_UIO, Labels.none(), NO_ACRONYM, Optional.of(TOP_UNIT_OF_UIO), NORWAY);
 
     assertThat(faculty.name().isEmpty()).isTrue();
-  }
-
-  @Test
-  void shouldAcceptUnitLoadedWithoutCountry() {
-    var unknown = Optional.<CountryCode>empty();
-
-    var unit = new Unit(TOP_UNIT_OF_UIO, NAME, ACRONYM, NO_PARENT, unknown);
-
-    assertThat(unit.country()).isEmpty();
   }
 }

@@ -41,7 +41,15 @@ class LambdaWalkingSkeletonTest {
 
     assertThat(response.jsonPath().getMap(WHOLE_BODY))
         .isEqualTo(
-            Map.of("id", UIO, "name", Map.of("nb", "Universitetet i Oslo"), "acronym", "UiO"));
+            Map.of(
+                "id",
+                UIO,
+                "name",
+                Map.of("nb", "Universitetet i Oslo"),
+                "acronym",
+                "UiO",
+                "country",
+                "NO"));
   }
 
   @Test

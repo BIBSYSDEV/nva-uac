@@ -2,7 +2,6 @@ package no.sikt.nva.uac.http.organisation;
 
 import static io.restassured.RestAssured.given;
 import static no.sikt.nva.uac.http.organisation.OrganisationTestWiring.FACULTY_AT_UIO;
-import static no.sikt.nva.uac.http.organisation.OrganisationTestWiring.LOADED_WITHOUT_COUNTRY;
 import static no.sikt.nva.uac.http.organisation.OrganisationTestWiring.UIO;
 import static no.sikt.nva.uac.testing.MockIssuer.tokenWithScopes;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -68,17 +67,5 @@ class OrganisationResourceTest {
         .isEqualTo(
             Map.of(
                 "id", "185.0.0.0", "name", Map.of("nb", "Universitetet i Oslo"), "country", "NO"));
-  }
-
-  @Test
-  void shouldLeaveOutCountryOfUnitLoadedWithoutOne() {
-    var response =
-        given()
-            .auth()
-            .oauth2(READER)
-            .when()
-            .get(ORGANISATION, LOADED_WITHOUT_COUNTRY.identifier().toString());
-
-    assertThat(response.jsonPath().getMap(WHOLE_BODY)).doesNotContainKey("country");
   }
 }

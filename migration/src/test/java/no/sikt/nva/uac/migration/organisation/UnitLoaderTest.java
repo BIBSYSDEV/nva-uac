@@ -309,7 +309,7 @@ class UnitLoaderTest {
   }
 
   private void loadedBefore(String identifier, String name) {
-    sql.insertInto(UNIT, UNIT.IDENTIFIER).values(identifier).execute();
+    sql.insertInto(UNIT, UNIT.IDENTIFIER, UNIT.COUNTRY).values(identifier, NORWAY).execute();
     sql.insertInto(UNIT_LABEL, UNIT_LABEL.UNIT_IDENTIFIER, UNIT_LABEL.LANGUAGE, UNIT_LABEL.TEXT)
         .values(identifier, NORWEGIAN_BOKMAAL, name)
         .execute();

@@ -7,7 +7,6 @@ import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 import no.sikt.nva.uac.organisation.Unit;
-import no.sikt.nva.uac.shared.CountryCode;
 import no.sikt.nva.uac.shared.LanguageTag;
 
 /**
@@ -17,14 +16,14 @@ import no.sikt.nva.uac.shared.LanguageTag;
  * @param name the name by language tag, in tag order
  * @param acronym the acronym, absent when the unit has none
  * @param partOf the dotted identifier of the parent, absent for a root
- * @param country the code of the country the unit is in, absent for a unit loaded without one
+ * @param country the code of the country the unit is in
  */
 public record UnitRepresentation(
     String id,
     SortedMap<String, String> name,
     Optional<String> acronym,
     Optional<String> partOf,
-    Optional<String> country) {
+    String country) {
 
   /** Projects a unit onto its representation. */
   public static UnitRepresentation from(Unit unit) {
@@ -33,7 +32,7 @@ public record UnitRepresentation(
         nameByLanguageTag(unit.name().byLanguage()),
         unit.acronym(),
         unit.partOf().map(Object::toString),
-        unit.country().map(CountryCode::value));
+        unit.country().value());
   }
 
   private static SortedMap<String, String> nameByLanguageTag(Map<LanguageTag, String> name) {

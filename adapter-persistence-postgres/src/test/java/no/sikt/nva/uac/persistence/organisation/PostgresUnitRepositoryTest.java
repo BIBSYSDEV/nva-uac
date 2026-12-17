@@ -47,7 +47,6 @@ class PostgresUnitRepositoryTest {
     repository = new PostgresUnitRepository(sql);
     rows.deleteAll();
     rows.institution(UIO, "UiO");
-    rows.country(UIO, "NO");
     rows.label(UIO, "nb", "Universitetet i Oslo");
     rows.label(UIO, "en", "University of Oslo");
     rows.unit(FACULTY, UIO);
@@ -85,17 +84,10 @@ class PostgresUnitRepositoryTest {
   }
 
   @Test
-  void shouldReturnCountryWhenPresent() {
+  void shouldReturnTheCountry() {
     var found = repository.find(UnitIdentifier.parse(UIO));
 
-    assertThat(found.flatMap(Unit::country)).contains(new CountryCode("NO"));
-  }
-
-  @Test
-  void shouldReturnNoCountryForUnitLoadedWithoutOne() {
-    var found = repository.find(UnitIdentifier.parse(FACULTY));
-
-    assertThat(found.flatMap(Unit::country)).isEmpty();
+    assertThat(found.map(Unit::country)).contains(new CountryCode("NO"));
   }
 
   @Test
