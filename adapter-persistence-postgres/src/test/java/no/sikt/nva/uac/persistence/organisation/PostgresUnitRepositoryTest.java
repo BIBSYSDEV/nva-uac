@@ -8,6 +8,7 @@ import java.util.stream.Stream;
 import no.sikt.nva.uac.organisation.Unit;
 import no.sikt.nva.uac.organisation.UnitIdentifier;
 import no.sikt.nva.uac.persistence.MigratedDatabase;
+import no.sikt.nva.uac.shared.CountryCode;
 import no.sikt.nva.uac.shared.LanguageTag;
 import org.jooq.DSLContext;
 import org.jooq.SQLDialect;
@@ -46,6 +47,7 @@ class PostgresUnitRepositoryTest {
     repository = new PostgresUnitRepository(sql);
     rows.deleteAll();
     rows.institution(UIO, "UiO");
+    rows.country(UIO, "NO");
     rows.label(UIO, "nb", "Universitetet i Oslo");
     rows.label(UIO, "en", "University of Oslo");
     rows.unit(FACULTY, UIO);
@@ -80,6 +82,20 @@ class PostgresUnitRepositoryTest {
     var found = repository.find(UnitIdentifier.parse(UIO));
 
     assertThat(found.flatMap(Unit::acronym)).contains("UiO");
+  }
+
+  @Test
+  void shouldReturnCountryWhenPresent() {
+    var found = repository.find(UnitIdentifier.parse(UIO));
+
+    assertThat(found.flatMap(Unit::country)).contains(new CountryCode("NO"));
+  }
+
+  @Test
+  void shouldReturnNoCountryForUnitLoadedWithoutOne() {
+    var found = repository.find(UnitIdentifier.parse(FACULTY));
+
+    assertThat(found.flatMap(Unit::country)).isEmpty();
   }
 
   @Test

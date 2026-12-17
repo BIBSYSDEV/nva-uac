@@ -24,6 +24,10 @@ public final class UnitRows {
         .execute();
   }
 
+  public void country(String unit, String code) {
+    sql.update(UNIT).set(UNIT.COUNTRY, code).where(UNIT.IDENTIFIER.eq(unit)).execute();
+  }
+
   public void label(String unit, String language, String text) {
     sql.insertInto(UNIT_LABEL, UNIT_LABEL.UNIT_IDENTIFIER, UNIT_LABEL.LANGUAGE, UNIT_LABEL.TEXT)
         .values(unit, language, text)
