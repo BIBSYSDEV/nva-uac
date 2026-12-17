@@ -234,8 +234,9 @@ class UnitReconciliationTest {
             StagedUnits.UNIT,
             StagedUnits.IDENTIFIER,
             StagedUnits.PARENT_IDENTIFIER,
-            StagedUnits.COUNTRY)
-        .values(identifier, parent, "NO")
+            StagedUnits.COUNTRY,
+            StagedUnits.ACTIVE)
+        .values(identifier, parent, "NO", "true")
         .execute();
   }
 

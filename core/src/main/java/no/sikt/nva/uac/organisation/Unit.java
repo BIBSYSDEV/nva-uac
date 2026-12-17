@@ -20,13 +20,15 @@ import no.sikt.nva.uac.shared.Labels;
  * @param acronym the short form of the name, never null, empty when there is none
  * @param partOf the identifier of the parent unit, never null, empty for a root
  * @param country the country the unit is in, never null
+ * @param active whether the unit is active, which is what Cristin calls listed
  */
 public record Unit(
     UnitIdentifier identifier,
     Labels name,
     Optional<String> acronym,
     Optional<UnitIdentifier> partOf,
-    CountryCode country) {
+    CountryCode country,
+    boolean active) {
 
   public static final String REQUIRED_FORM =
       "A unit has an identifier, a name, a country, an acronym that is not blank when present, and"
