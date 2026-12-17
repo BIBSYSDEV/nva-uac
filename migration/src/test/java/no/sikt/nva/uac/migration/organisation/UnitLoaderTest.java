@@ -137,6 +137,26 @@ class UnitLoaderTest {
   }
 
   @Test
+  void shouldRejectStagedUnitWithoutAnActiveState() {
+    stageNamedUnit(FACULTY, null, null);
+    stagedActiveStateOf(FACULTY, null);
+
+    assertThatThrownBy(loader::load)
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessage(UnitLoader.UNIT_WITHOUT_ACTIVE_STATE + ": " + FACULTY);
+  }
+
+  @Test
+  void shouldRejectAStagedActiveStateOtherThanTrueOrFalse() {
+    stageNamedUnit(FACULTY, null, null);
+    stagedActiveStateOf(FACULTY, "J");
+
+    assertThatThrownBy(loader::load)
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessage(UnitLoader.UNIT_WITHOUT_ACTIVE_STATE + ": " + FACULTY);
+  }
+
+  @Test
   void shouldRejectMalformedStagedCountry() {
     stageNamedUnit(FACULTY, null, null);
     stagedCountryOf(FACULTY, "no");
@@ -255,6 +275,17 @@ class UnitLoaderTest {
   }
 
   @Test
+  void shouldLoadWhetherEachUnitIsActive() {
+    stageNamedUnit(TOP_UNIT_OF_UIO, null, null);
+    stageNamedUnit(FACULTY, TOP_UNIT_OF_UIO, null);
+    stagedActiveStateOf(FACULTY, "false");
+
+    loader.load();
+
+    assertThat(loadedActiveStates()).isEqualTo(Map.of(TOP_UNIT_OF_UIO, true, FACULTY, false));
+  }
+
+  @Test
   void shouldLoadEveryStagedNameInItsLanguage() {
     stageUnit(TOP_UNIT_OF_UIO, null, ACRONYM_OF_UIO);
     stageName(TOP_UNIT_OF_UIO, NORWEGIAN_BOKMAAL, "Universitetet i Oslo");
@@ -301,6 +332,12 @@ class UnitLoaderTest {
         .fetchMap(UNIT.IDENTIFIER, UNIT.COUNTRY);
   }
 
+  private Map<String, Boolean> loadedActiveStates() {
+    return sql.select(UNIT.IDENTIFIER, UNIT.ACTIVE)
+        .from(UNIT)
+        .fetchMap(UNIT.IDENTIFIER, UNIT.ACTIVE);
+  }
+
   private Map<String, String> loadedNamesOf(String identifier) {
     return sql.select(UNIT_LABEL.LANGUAGE, UNIT_LABEL.TEXT)
         .from(UNIT_LABEL)
@@ -326,14 +363,22 @@ class UnitLoaderTest {
             StagedUnits.IDENTIFIER,
             StagedUnits.PARENT_IDENTIFIER,
             StagedUnits.ACRONYM,
-            StagedUnits.COUNTRY)
-        .values(identifier, parent, acronym, NORWAY)
+            StagedUnits.COUNTRY,
+            StagedUnits.ACTIVE)
+        .values(identifier, parent, acronym, NORWAY, "true")
         .execute();
   }
 
   private void stagedCountryOf(String identifier, String country) {
     sql.update(StagedUnits.UNIT)
         .set(StagedUnits.COUNTRY, country)
+        .where(StagedUnits.IDENTIFIER.eq(identifier))
+        .execute();
+  }
+
+  private void stagedActiveStateOf(String identifier, String state) {
+    sql.update(StagedUnits.UNIT)
+        .set(StagedUnits.ACTIVE, state)
         .where(StagedUnits.IDENTIFIER.eq(identifier))
         .execute();
   }

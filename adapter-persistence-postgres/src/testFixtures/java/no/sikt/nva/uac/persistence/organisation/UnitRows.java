@@ -28,6 +28,12 @@ public final class UnitRows {
         .execute();
   }
 
+  public void inactiveUnit(String identifier, String parent) {
+    sql.insertInto(UNIT, UNIT.IDENTIFIER, UNIT.PARENT_IDENTIFIER, UNIT.COUNTRY, UNIT.ACTIVE)
+        .values(identifier, parent, NORWAY, false)
+        .execute();
+  }
+
   public void label(String unit, String language, String text) {
     sql.insertInto(UNIT_LABEL, UNIT_LABEL.UNIT_IDENTIFIER, UNIT_LABEL.LANGUAGE, UNIT_LABEL.TEXT)
         .values(unit, language, text)
