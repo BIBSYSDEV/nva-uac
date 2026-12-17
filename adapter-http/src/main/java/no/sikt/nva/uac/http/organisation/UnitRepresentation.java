@@ -16,9 +16,14 @@ import no.sikt.nva.uac.shared.LanguageTag;
  * @param name the name by language tag, in tag order
  * @param acronym the acronym, absent when the unit has none
  * @param partOf the dotted identifier of the parent, absent for a root
+ * @param country the code of the country the unit is in
  */
 public record UnitRepresentation(
-    String id, SortedMap<String, String> name, Optional<String> acronym, Optional<String> partOf) {
+    String id,
+    SortedMap<String, String> name,
+    Optional<String> acronym,
+    Optional<String> partOf,
+    String country) {
 
   /** Projects a unit onto its representation. */
   public static UnitRepresentation from(Unit unit) {
@@ -26,7 +31,8 @@ public record UnitRepresentation(
         unit.identifier().toString(),
         nameByLanguageTag(unit.name().byLanguage()),
         unit.acronym(),
-        unit.partOf().map(Object::toString));
+        unit.partOf().map(Object::toString),
+        unit.country().value());
   }
 
   private static SortedMap<String, String> nameByLanguageTag(Map<LanguageTag, String> name) {

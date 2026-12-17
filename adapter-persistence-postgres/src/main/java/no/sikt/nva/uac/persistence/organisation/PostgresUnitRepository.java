@@ -10,12 +10,13 @@ import java.util.Optional;
 import no.sikt.nva.uac.organisation.Unit;
 import no.sikt.nva.uac.organisation.UnitIdentifier;
 import no.sikt.nva.uac.organisation.UnitRepository;
+import no.sikt.nva.uac.shared.CountryCode;
 import no.sikt.nva.uac.shared.Labels;
 import no.sikt.nva.uac.shared.LanguageTag;
 import no.sikt.nva.uac.shared.LanguageTaggedText;
 import org.jooq.DSLContext;
 import org.jooq.Record2;
-import org.jooq.Record4;
+import org.jooq.Record5;
 import org.jooq.Result;
 
 /**
@@ -36,6 +37,7 @@ public final class PostgresUnitRepository implements UnitRepository {
             UNIT.IDENTIFIER,
             UNIT.ACRONYM,
             UNIT.PARENT_IDENTIFIER,
+            UNIT.COUNTRY,
             multiset(
                 select(UNIT_LABEL.LANGUAGE, UNIT_LABEL.TEXT)
                     .from(UNIT_LABEL)
@@ -45,12 +47,14 @@ public final class PostgresUnitRepository implements UnitRepository {
         .fetchOptional(PostgresUnitRepository::toUnit);
   }
 
-  private static Unit toUnit(Record4<String, String, String, Result<Record2<String, String>>> row) {
+  private static Unit toUnit(
+      Record5<String, String, String, String, Result<Record2<String, String>>> row) {
     return new Unit(
         UnitIdentifier.parse(row.value1()),
-        toLabels(row.value4()),
+        toLabels(row.value5()),
         Optional.ofNullable(row.value2()),
-        Optional.ofNullable(row.value3()).map(UnitIdentifier::parse));
+        Optional.ofNullable(row.value3()).map(UnitIdentifier::parse),
+        new CountryCode(row.value4()));
   }
 
   private static Labels toLabels(Result<Record2<String, String>> labels) {

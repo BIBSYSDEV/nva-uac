@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 import java.util.Optional;
+import no.sikt.nva.uac.shared.CountryCode;
 import no.sikt.nva.uac.shared.InvalidValueException;
 import no.sikt.nva.uac.shared.Labels;
 import no.sikt.nva.uac.shared.LanguageTag;
@@ -23,12 +24,13 @@ class UnitTest {
   private static final Optional<String> ACRONYM = Optional.of("UiO");
   private static final Optional<String> NO_ACRONYM = Optional.empty();
   private static final Optional<UnitIdentifier> NO_PARENT = Optional.empty();
+  private static final CountryCode NORWAY = new CountryCode("NO");
 
   @Test
   void shouldRejectMissingIdentifier() {
     UnitIdentifier missing = null;
 
-    assertThatThrownBy(() -> new Unit(missing, NAME, ACRONYM, NO_PARENT))
+    assertThatThrownBy(() -> new Unit(missing, NAME, ACRONYM, NO_PARENT, NORWAY))
         .isInstanceOf(InvalidValueException.class);
   }
 
@@ -36,7 +38,7 @@ class UnitTest {
   void shouldRejectMissingName() {
     Labels missing = null;
 
-    assertThatThrownBy(() -> new Unit(TOP_UNIT_OF_UIO, missing, ACRONYM, NO_PARENT))
+    assertThatThrownBy(() -> new Unit(TOP_UNIT_OF_UIO, missing, ACRONYM, NO_PARENT, NORWAY))
         .isInstanceOf(InvalidValueException.class);
   }
 
@@ -44,14 +46,14 @@ class UnitTest {
   void shouldRejectMissingAcronymContainer() {
     Optional<String> missing = null;
 
-    assertThatThrownBy(() -> new Unit(TOP_UNIT_OF_UIO, NAME, missing, NO_PARENT))
+    assertThatThrownBy(() -> new Unit(TOP_UNIT_OF_UIO, NAME, missing, NO_PARENT, NORWAY))
         .isInstanceOf(InvalidValueException.class);
   }
 
   @ParameterizedTest
   @ValueSource(strings = {"", " ", "\t"})
   void shouldRejectBlankAcronym(String blank) {
-    assertThatThrownBy(() -> new Unit(TOP_UNIT_OF_UIO, NAME, Optional.of(blank), NO_PARENT))
+    assertThatThrownBy(() -> new Unit(TOP_UNIT_OF_UIO, NAME, Optional.of(blank), NO_PARENT, NORWAY))
         .isInstanceOf(InvalidValueException.class);
   }
 
@@ -59,7 +61,15 @@ class UnitTest {
   void shouldRejectMissingParentContainer() {
     Optional<UnitIdentifier> missing = null;
 
-    assertThatThrownBy(() -> new Unit(TOP_UNIT_OF_UIO, NAME, ACRONYM, missing))
+    assertThatThrownBy(() -> new Unit(TOP_UNIT_OF_UIO, NAME, ACRONYM, missing, NORWAY))
+        .isInstanceOf(InvalidValueException.class);
+  }
+
+  @Test
+  void shouldRejectMissingCountry() {
+    CountryCode missing = null;
+
+    assertThatThrownBy(() -> new Unit(TOP_UNIT_OF_UIO, NAME, ACRONYM, NO_PARENT, missing))
         .isInstanceOf(InvalidValueException.class);
   }
 
@@ -67,27 +77,28 @@ class UnitTest {
   void shouldRejectUnitAsItsOwnParent() {
     var itself = Optional.of(FACULTY_AT_UIO);
 
-    assertThatThrownBy(() -> new Unit(FACULTY_AT_UIO, NAME, NO_ACRONYM, itself))
+    assertThatThrownBy(() -> new Unit(FACULTY_AT_UIO, NAME, NO_ACRONYM, itself, NORWAY))
         .isInstanceOf(InvalidValueException.class);
   }
 
   @Test
   void shouldAcceptRootWhateverItsIdentifierLooksLike() {
-    var root = new Unit(TOP_UNIT_OF_UIO, NAME, ACRONYM, NO_PARENT);
+    var root = new Unit(TOP_UNIT_OF_UIO, NAME, ACRONYM, NO_PARENT, NORWAY);
 
     assertThat(root.isRoot()).isTrue();
   }
 
   @Test
   void shouldAcceptParentWhateverTheIdentifiersLookLike() {
-    var unit = new Unit(A_UNIT_WITHIN_UIO, NAME, ACRONYM, Optional.of(TOP_UNIT_OF_UIO));
+    var unit = new Unit(A_UNIT_WITHIN_UIO, NAME, ACRONYM, Optional.of(TOP_UNIT_OF_UIO), NORWAY);
 
     assertThat(unit.isRoot()).isFalse();
   }
 
   @Test
   void shouldAcceptUnitWithEmptyName() {
-    var faculty = new Unit(FACULTY_AT_UIO, Labels.none(), NO_ACRONYM, Optional.of(TOP_UNIT_OF_UIO));
+    var faculty =
+        new Unit(FACULTY_AT_UIO, Labels.none(), NO_ACRONYM, Optional.of(TOP_UNIT_OF_UIO), NORWAY);
 
     assertThat(faculty.name().isEmpty()).isTrue();
   }

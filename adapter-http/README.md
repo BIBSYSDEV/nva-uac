@@ -9,3 +9,6 @@ It carries no production wiring. The application modules produce the use cases t
 injects; the tests here produce them over the in-memory fixtures of `core`. Its configuration
 lives in `META-INF/microprofile-config.properties`, which Quarkus reads from a library jar,
 unlike `application.properties`, which it reads only from the application itself.
+
+What a route answers is tested in `component-tests`. The tests here cover what holds for every
+route: problems, tokens and the contract.

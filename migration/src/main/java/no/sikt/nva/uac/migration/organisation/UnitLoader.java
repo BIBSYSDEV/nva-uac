@@ -13,18 +13,27 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import no.sikt.nva.uac.organisation.Unit;
 import no.sikt.nva.uac.organisation.UnitIdentifier;
+import no.sikt.nva.uac.shared.CountryCode;
 import no.sikt.nva.uac.shared.Labels;
 import no.sikt.nva.uac.shared.LanguageTag;
 import no.sikt.nva.uac.shared.LanguageTaggedText;
 import org.jooq.Configuration;
 import org.jooq.DSLContext;
-import org.jooq.Record3;
+import org.jooq.Record4;
 import org.jooq.impl.DSL;
 
 /**
- * Loads staged units and their names into the real tables, in one transaction, into an empty
- * target. Every staged row becomes a {@link Unit} first, so the domain's invariants decide what is
- * loaded; the database constraints then agree by construction.
+ * Replaces the units and names in the real tables with those staged, in one transaction, so a
+ * failed load leaves what the tables held, and a load with nothing staged is refused before
+ * anything is removed. Every staged row becomes a {@link Unit} first, so the domain's invariants
+ * decide what is loaded; the database constraints then agree by construction. The rows are deleted
+ * rather than truncated, so readers keep seeing the old units until the commit instead of waiting
+ * for a lock.
+ *
+ * <p>The load makes the tables equal to what is staged, on purpose, so a shorter extract removes
+ * units. A table derived from the units, such as their successors, is rebuilt in the same
+ * transaction. Once a table with data of its own refers to a unit (employments, Phase 2), deleting
+ * a unit it refers to fails the load, and the load must then keep the units that stay.
  *
  * <p>Parents are inserted before their children, in the order the {@code partOf} relation gives and
  * not in any order read from the identifiers (ADR 0003); a parent that is not staged, or a cycle of
@@ -34,11 +43,12 @@ import org.jooq.impl.DSL;
  */
 public final class UnitLoader {
 
-  public static final String TARGET_NOT_EMPTY =
-      "The unit tables must be empty before a load; drop and migrate the schema first";
+  public static final String NOTHING_STAGED =
+      "Nothing is staged; the load would empty the unit tables";
   public static final String PARENT_NOT_STAGED = "A staged unit names a parent that is not staged";
   public static final String PARENTS_FORM_A_CYCLE = "The staged parents form a cycle";
   public static final String UNIT_WITHOUT_NAME = "A staged unit has no name in any language";
+  public static final String UNIT_WITHOUT_COUNTRY = "A staged unit has no country";
 
   private final DSLContext sql;
 
@@ -47,10 +57,10 @@ public final class UnitLoader {
   }
 
   /**
-   * Loads everything staged.
+   * Replaces what the real tables hold with everything staged.
    *
    * @return the number of units loaded
-   * @throws IllegalStateException if the target already holds units, a staged unit has no name, a
+   * @throws IllegalStateException if nothing is staged, a staged unit has no name or no country, a
    *     staged parent is not staged itself, or the staged parents form a cycle
    * @throws no.sikt.nva.uac.shared.InvalidIdentifierException if a staged identifier is malformed
    * @throws no.sikt.nva.uac.shared.InvalidValueException if a staged unit or name breaks an
@@ -62,10 +72,13 @@ public final class UnitLoader {
 
   private int loadWithin(Configuration transaction) {
     var inTransaction = DSL.using(transaction);
-    if (inTransaction.fetchExists(UNIT)) {
-      throw new IllegalStateException(TARGET_NOT_EMPTY);
-    }
     var units = stagedUnits(inTransaction);
+    // Empty staging would empty the tables, and the reconciliation after it would call that clean
+    if (units.isEmpty()) {
+      throw new IllegalStateException(NOTHING_STAGED);
+    }
+    // The names go with their units (ON DELETE CASCADE)
+    inTransaction.deleteFrom(UNIT).execute();
     units.forEach(unit -> insert(inTransaction, unit));
     return units.size();
   }
@@ -74,7 +87,11 @@ public final class UnitLoader {
     var names = stagedNames(sql);
     var staged =
         sql
-            .select(StagedUnits.IDENTIFIER, StagedUnits.PARENT_IDENTIFIER, StagedUnits.ACRONYM)
+            .select(
+                StagedUnits.IDENTIFIER,
+                StagedUnits.PARENT_IDENTIFIER,
+                StagedUnits.ACRONYM,
+                StagedUnits.COUNTRY)
             .from(StagedUnits.UNIT)
             .fetch(row -> toUnit(row, names))
             .stream()
@@ -100,14 +117,22 @@ public final class UnitLoader {
         .collect(Collectors.toMap(Map.Entry::getKey, entry -> Labels.from(entry.getValue())));
   }
 
-  private static Unit toUnit(Record3<String, String, String> row, Map<String, Labels> names) {
+  private static Unit toUnit(
+      Record4<String, String, String, String> row, Map<String, Labels> names) {
     var identifier = UnitIdentifier.parse(row.value1());
     return new Unit(
         identifier,
         Optional.ofNullable(names.get(row.value1()))
             .orElseThrow(() -> failure(UNIT_WITHOUT_NAME, identifier)),
         Optional.ofNullable(row.value3()),
-        Optional.ofNullable(row.value2()).map(UnitIdentifier::parse));
+        Optional.ofNullable(row.value2()).map(UnitIdentifier::parse),
+        stagedCountry(row.value4(), identifier));
+  }
+
+  private static CountryCode stagedCountry(String code, UnitIdentifier identifier) {
+    return Optional.ofNullable(code)
+        .map(CountryCode::new)
+        .orElseThrow(() -> failure(UNIT_WITHOUT_COUNTRY, identifier));
   }
 
   private static int depth(Unit unit, Map<UnitIdentifier, Unit> staged) {
@@ -133,11 +158,12 @@ public final class UnitLoader {
   }
 
   private static void insert(DSLContext sql, Unit unit) {
-    sql.insertInto(UNIT, UNIT.IDENTIFIER, UNIT.ACRONYM, UNIT.PARENT_IDENTIFIER)
+    sql.insertInto(UNIT, UNIT.IDENTIFIER, UNIT.ACRONYM, UNIT.PARENT_IDENTIFIER, UNIT.COUNTRY)
         .values(
             unit.identifier().toString(),
             unit.acronym().orElse(null),
-            unit.partOf().map(UnitIdentifier::toString).orElse(null))
+            unit.partOf().map(UnitIdentifier::toString).orElse(null),
+            unit.country().value())
         .execute();
     unit.name()
         .byLanguage()

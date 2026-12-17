@@ -8,6 +8,7 @@ import java.util.stream.Stream;
 import no.sikt.nva.uac.organisation.Unit;
 import no.sikt.nva.uac.organisation.UnitIdentifier;
 import no.sikt.nva.uac.persistence.MigratedDatabase;
+import no.sikt.nva.uac.shared.CountryCode;
 import no.sikt.nva.uac.shared.LanguageTag;
 import org.jooq.DSLContext;
 import org.jooq.SQLDialect;
@@ -80,6 +81,13 @@ class PostgresUnitRepositoryTest {
     var found = repository.find(UnitIdentifier.parse(UIO));
 
     assertThat(found.flatMap(Unit::acronym)).contains("UiO");
+  }
+
+  @Test
+  void shouldReturnTheCountry() {
+    var found = repository.find(UnitIdentifier.parse(UIO));
+
+    assertThat(found.map(Unit::country)).contains(new CountryCode("NO"));
   }
 
   @Test

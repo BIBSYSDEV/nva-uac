@@ -10,9 +10,10 @@ import org.jooq.SQLDialect;
 import org.jooq.impl.DSL;
 
 /**
- * One rehearsal step for units: reconcile and print what staging holds, load it into the real
- * tables, reconcile again, print the report, and fail unless the report is clean. The report before
- * the load is printed first so that a load that fails still leaves a record naming what stopped it.
+ * One rehearsal step for units: reconcile and print what staging holds, replace what the real
+ * tables hold with it, reconcile again, print the report, and fail unless the report is clean. The
+ * report before the load is printed first so that a load that fails still leaves a record naming
+ * what stopped it; on tables loaded before, its loaded column counts what the load replaces.
  * Invoked by the Gradle task {@code loadUnits}, which passes the environment on.
  */
 public final class LoadUnits {
@@ -80,12 +81,13 @@ public final class LoadUnits {
     out.println();
     out.println("## Before the load");
     out.println();
-    out.print(reconciliation.report().asMarkdown());
+    var before = reconciliation.report();
+    out.print(before.asMarkdown());
     var loaded = new UnitLoader(sql).load();
     out.println();
     out.println("## After the load");
     out.println();
-    out.println("Loaded " + loaded + " units.");
+    out.println("Removed %d units and loaded %d.".formatted(before.loadedUnits(), loaded));
     out.println();
     var report = reconciliation.report();
     out.print(report.asMarkdown());

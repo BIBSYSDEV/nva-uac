@@ -5,8 +5,10 @@ import static no.sikt.nva.uac.persistence.jooq.Tables.UNIT_LABEL;
 
 import org.jooq.DSLContext;
 
-/** Writes well-formed rows for the repository tests; writing is not yet a use case. */
+/** Writes well-formed rows, in Norway, for the repository tests; writing is not yet a use case. */
 public final class UnitRows {
+
+  private static final String NORWAY = "NO";
 
   private final DSLContext sql;
 
@@ -15,12 +17,14 @@ public final class UnitRows {
   }
 
   public void institution(String identifier, String acronym) {
-    sql.insertInto(UNIT, UNIT.IDENTIFIER, UNIT.ACRONYM).values(identifier, acronym).execute();
+    sql.insertInto(UNIT, UNIT.IDENTIFIER, UNIT.ACRONYM, UNIT.COUNTRY)
+        .values(identifier, acronym, NORWAY)
+        .execute();
   }
 
   public void unit(String identifier, String parent) {
-    sql.insertInto(UNIT, UNIT.IDENTIFIER, UNIT.PARENT_IDENTIFIER)
-        .values(identifier, parent)
+    sql.insertInto(UNIT, UNIT.IDENTIFIER, UNIT.PARENT_IDENTIFIER, UNIT.COUNTRY)
+        .values(identifier, parent, NORWAY)
         .execute();
   }
 

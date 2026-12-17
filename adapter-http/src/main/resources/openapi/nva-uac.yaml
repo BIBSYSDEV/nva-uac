@@ -39,7 +39,8 @@ paths:
       summary: One organisational unit
       description: >-
         Returns the unit with the given dotted Cristin identifier, such as `185.15.2.10`, with
-        its name in every language it is known in and the identifier of its parent unit.
+        its name in every language it is known in, the identifier of its parent unit and the
+        country it is in.
       operationId: getOrganisation
       parameters:
         - $ref: "#/components/parameters/unitIdentifier"
@@ -104,6 +105,7 @@ components:
       required:
         - id
         - name
+        - country
       properties:
         id:
           $ref: "#/components/schemas/UnitIdentifier"
@@ -120,6 +122,13 @@ components:
         partOf:
           $ref: "#/components/schemas/UnitIdentifier"
           description: The parent unit, absent for a root.
+        country:
+          type: string
+          description: >-
+            The country the unit is in, as a code in the form of ISO 3166-1 alpha-2.
+          pattern: "^[A-Z]{2}$"
+          examples:
+            - "NO"
     Problem:
       type: object
       description: A problem details document as defined by RFC 9457.

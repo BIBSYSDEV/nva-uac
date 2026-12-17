@@ -2,10 +2,10 @@
 -- whenever this file changes, so it first removes the units it added before.
 DELETE FROM unit;
 
-INSERT INTO unit (identifier, acronym, parent_identifier)
-VALUES ('185.90.0.0', 'UiO', NULL),
-       ('185.15.0.0', NULL, '185.90.0.0'),
-       ('185.15.2.0', NULL, '185.15.0.0');
+INSERT INTO unit (identifier, acronym, parent_identifier, country)
+VALUES ('185.90.0.0', 'UiO', NULL, 'NO'),
+       ('185.15.0.0', NULL, '185.90.0.0', 'NO'),
+       ('185.15.2.0', NULL, '185.15.0.0', 'NO');
 
 INSERT INTO unit_label (unit_identifier, language, text)
 VALUES ('185.90.0.0', 'nb', 'Universitetet i Oslo'),

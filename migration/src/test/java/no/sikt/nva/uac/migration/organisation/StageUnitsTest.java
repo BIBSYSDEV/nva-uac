@@ -31,7 +31,7 @@ class StageUnitsTest {
   private static final String UNITS = "unit.csv";
   private static final String NAMES = "unit_name.csv";
   private static final String PARTS = "unit_part.csv";
-  private static final String UNIT_HEADER = "identifier,parent_identifier,acronym";
+  private static final String UNIT_HEADER = "identifier,parent_identifier,acronym,country";
   private static final String NAME_HEADER = "identifier,language,text";
   private static final String DATABASE_DOWN = "The database is down";
   private static final PrintStream DISCARDED =
@@ -54,7 +54,7 @@ class StageUnitsTest {
   @BeforeEach
   void stageAnExtractOfTwoUnits() throws IOException {
     sql = DSL.using(database.dataSource(), SQLDialect.POSTGRES);
-    write(UNITS, UNIT_HEADER, UIO + ",,UIO", FACULTY + "," + UIO + ",");
+    write(UNITS, UNIT_HEADER, UIO + ",,UIO,NO", FACULTY + "," + UIO + ",,NO");
     write(NAMES, NAME_HEADER, UIO + ",nb,Universitetet i Oslo", FACULTY + ",nb,Et fakultet");
     write(PARTS, "parent_identifier,child_identifier", UIO + "," + FACULTY);
     StageUnits.run(sql, extract, DISCARDED);
@@ -72,8 +72,34 @@ class StageUnitsTest {
   }
 
   @Test
+  void shouldStageTheCountryOfEveryUnit() {
+    assertThat(sql.fetchCount(StagedUnits.UNIT, StagedUnits.COUNTRY.eq("NO"))).isEqualTo(2);
+  }
+
+  @Test
+  void shouldRefuseAnExtractMadeBeforeItCarriedTheCountry() throws IOException {
+    write(UNITS, "identifier,parent_identifier,acronym", UIO + ",,");
+
+    assertThatThrownBy(() -> StageUnits.run(sql, extract, DISCARDED))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void shouldAddTheCountryToAStagingTableMadeBeforeIt() {
+    sql.dropSchema("staging").cascade().execute();
+    sql.createSchema("staging").execute();
+    sql.createTable(StagedUnits.UNIT)
+        .columns(StagedUnits.IDENTIFIER, StagedUnits.PARENT_IDENTIFIER, StagedUnits.ACRONYM)
+        .execute();
+
+    StageUnits.run(sql, extract, DISCARDED);
+
+    assertThat(sql.fetchCount(StagedUnits.UNIT, StagedUnits.COUNTRY.eq("NO"))).isEqualTo(2);
+  }
+
+  @Test
   void shouldReplaceWhatWasStagedBefore() throws IOException {
-    write(UNITS, UNIT_HEADER, UIO + ",,");
+    write(UNITS, UNIT_HEADER, UIO + ",,,NO");
 
     StageUnits.run(sql, extract, DISCARDED);
 
@@ -133,7 +159,7 @@ class StageUnitsTest {
 
   @Test
   void shouldKeepWhatWasStagedWhenALaterFileIsRefused() throws IOException {
-    write(UNITS, UNIT_HEADER, UIO + ",,");
+    write(UNITS, UNIT_HEADER, UIO + ",,,NO");
     write(PARTS, "child_identifier,parent_identifier", FACULTY + "," + UIO);
 
     var refusal = catchThrowable(() -> StageUnits.run(sql, extract, DISCARDED));
@@ -143,7 +169,7 @@ class StageUnitsTest {
 
   @Test
   void shouldStageInTheDatabaseTheEnvironmentNames() throws IOException {
-    write(UNITS, UNIT_HEADER, UIO + ",,");
+    write(UNITS, UNIT_HEADER, UIO + ",,,NO");
     var arguments = database.connectionArguments();
     var environment =
         Map.of(

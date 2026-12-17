@@ -94,6 +94,26 @@ class UnitReconciliationTest {
   }
 
   @Test
+  void shouldListUnitsWithoutACountry() {
+    stageUnitWithoutCountry(UIO);
+    stageName(UIO, NAME_OF_UIO);
+
+    var report = reconciliation.report();
+
+    assertThat(report.unitsWithoutCountry()).containsExactly(UIO);
+  }
+
+  @Test
+  void shouldNotBeCleanWhenAUnitHasNoCountry() {
+    stageUnitWithoutCountry(UIO);
+    stageName(UIO, NAME_OF_UIO);
+
+    var report = reconciliation.report();
+
+    assertThat(report.isClean()).isFalse();
+  }
+
+  @Test
   void shouldListNamesWithoutAUnit() {
     stageName(UIO, NAME_OF_UIO);
 
@@ -202,6 +222,7 @@ class UnitReconciliationTest {
     assertThat(markdown)
         .contains("| Units | 1 | 0 |")
         .contains("Parents not staged: 1 (" + UNSTAGED_PARENT + ")")
+        .contains("Units without a country: none")
         .contains("Children their parent does not list: 1 (" + FACULTY + ")")
         .contains(
             "Listed children claiming another parent: 1 (" + UIO + " -> " + DISOWNED_UNIT + ")")
@@ -209,9 +230,17 @@ class UnitReconciliationTest {
   }
 
   private void stageUnit(String identifier, String parent) {
-    sql.insertInto(StagedUnits.UNIT, StagedUnits.IDENTIFIER, StagedUnits.PARENT_IDENTIFIER)
-        .values(identifier, parent)
+    sql.insertInto(
+            StagedUnits.UNIT,
+            StagedUnits.IDENTIFIER,
+            StagedUnits.PARENT_IDENTIFIER,
+            StagedUnits.COUNTRY)
+        .values(identifier, parent, "NO")
         .execute();
+  }
+
+  private void stageUnitWithoutCountry(String identifier) {
+    sql.insertInto(StagedUnits.UNIT, StagedUnits.IDENTIFIER).values(identifier).execute();
   }
 
   private void stageName(String identifier, String text) {

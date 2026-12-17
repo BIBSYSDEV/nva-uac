@@ -28,7 +28,11 @@ public final class StageUnits {
       List.of(
           new Staged(
               StagedUnits.UNIT,
-              List.of(StagedUnits.IDENTIFIER, StagedUnits.PARENT_IDENTIFIER, StagedUnits.ACRONYM)),
+              List.of(
+                  StagedUnits.IDENTIFIER,
+                  StagedUnits.PARENT_IDENTIFIER,
+                  StagedUnits.ACRONYM,
+                  StagedUnits.COUNTRY)),
           new Staged(
               StagedUnits.UNIT_NAME,
               List.of(StagedUnits.IDENTIFIER, StagedUnits.LANGUAGE, StagedUnits.TEXT)),

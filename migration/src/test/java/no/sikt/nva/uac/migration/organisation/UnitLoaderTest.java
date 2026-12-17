@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import no.sikt.nva.uac.persistence.MigratedDatabase;
 import no.sikt.nva.uac.shared.InvalidIdentifierException;
@@ -26,8 +27,10 @@ class UnitLoaderTest {
   private static final String FACULTY = "185.15.0.0";
   private static final String NOT_STAGED = "185.99.0.0";
   private static final String ACRONYM_OF_UIO = "UiO";
+  private static final String NORWAY = "NO";
   private static final String NORWEGIAN_BOKMAAL = "nb";
   private static final String ENGLISH = "en";
+  private static final String ENGLISH_NAME_OF_UIO = "University of Oslo";
   private static final String TAG_LONGER_THAN_THE_COLUMN = "nb-aaaaaaaa-bbbbbbbb-cccccccc-dddddddd";
   private static final String REFUSAL = "refusal_for_this_test_only";
 
@@ -57,10 +60,53 @@ class UnitLoaderTest {
   }
 
   @Test
-  void shouldRefuseToLoadIntoANonEmptyTarget() {
-    sql.insertInto(UNIT, UNIT.IDENTIFIER).values(TOP_UNIT_OF_UIO).execute();
+  void shouldReplaceTheUnitsTheTablesHeld() {
+    loadedBefore(FACULTY, "Et fakultet");
+    stageNamedUnit(TOP_UNIT_OF_UIO, null, null);
 
-    assertThatThrownBy(loader::load).isInstanceOf(IllegalStateException.class);
+    loader.load();
+
+    assertThat(loadedParents()).containsOnlyKeys(TOP_UNIT_OF_UIO);
+  }
+
+  @Test
+  void shouldReplaceTheNamesOfAUnitThatStays() {
+    loadedBefore(TOP_UNIT_OF_UIO, "Et gammelt navn");
+    stageUnit(TOP_UNIT_OF_UIO, null, null);
+    stageName(TOP_UNIT_OF_UIO, ENGLISH, ENGLISH_NAME_OF_UIO);
+
+    loader.load();
+
+    assertThat(loadedNamesOf(TOP_UNIT_OF_UIO))
+        .containsExactly(Map.entry(ENGLISH, ENGLISH_NAME_OF_UIO));
+  }
+
+  @Test
+  void shouldKeepWhatTheTablesHeldWhenNothingIsStaged() {
+    loadedBefore(TOP_UNIT_OF_UIO, "Et navn som skal bli stående");
+
+    var unitsAfterFailedLoad = unitsAfterFailedLoad();
+
+    assertThat(unitsAfterFailedLoad).containsExactly(TOP_UNIT_OF_UIO);
+  }
+
+  @Test
+  void shouldSayWhyALoadWithNothingStagedIsRefused() {
+    assertThatThrownBy(loader::load)
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessage(UnitLoader.NOTHING_STAGED);
+  }
+
+  @Test
+  void shouldKeepWhatTheTablesHeldWhenAnInsertFailsAfterTheDelete() {
+    loadedBefore(A_UNIT_WITHIN_UIO, "En enhet");
+    stageNamedUnit(TOP_UNIT_OF_UIO, null, null);
+    stageNamedUnit(FACULTY, TOP_UNIT_OF_UIO, null);
+    makeTheDatabaseRefuse(FACULTY);
+
+    var unitsAfterFailedLoad = unitsAfterFailedLoad();
+
+    assertThat(unitsAfterFailedLoad).containsExactly(A_UNIT_WITHIN_UIO);
   }
 
   @Test
@@ -78,6 +124,24 @@ class UnitLoaderTest {
     assertThatThrownBy(loader::load)
         .isInstanceOf(IllegalStateException.class)
         .hasMessage(UnitLoader.UNIT_WITHOUT_NAME + ": " + FACULTY);
+  }
+
+  @Test
+  void shouldRejectStagedUnitWithoutACountry() {
+    stageNamedUnit(FACULTY, null, null);
+    stagedCountryOf(FACULTY, null);
+
+    assertThatThrownBy(loader::load)
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessage(UnitLoader.UNIT_WITHOUT_COUNTRY + ": " + FACULTY);
+  }
+
+  @Test
+  void shouldRejectMalformedStagedCountry() {
+    stageNamedUnit(FACULTY, null, null);
+    stagedCountryOf(FACULTY, "no");
+
+    assertThatThrownBy(loader::load).isInstanceOf(InvalidValueException.class);
   }
 
   @Test
@@ -128,9 +192,9 @@ class UnitLoaderTest {
     stageNamedUnit(TOP_UNIT_OF_UIO, null, null);
     stageNamedUnit(FACULTY, NOT_STAGED, null);
 
-    var unitsAfterFailedLoad = unitCountAfterFailedLoad();
+    var unitsAfterFailedLoad = unitsAfterFailedLoad();
 
-    assertThat(unitsAfterFailedLoad).isZero();
+    assertThat(unitsAfterFailedLoad).isEmpty();
   }
 
   @Test
@@ -147,9 +211,9 @@ class UnitLoaderTest {
     stageNamedUnit(FACULTY, TOP_UNIT_OF_UIO, null);
     makeTheDatabaseRefuse(FACULTY);
 
-    var unitsAfterFailedLoad = unitCountAfterFailedLoad();
+    var unitsAfterFailedLoad = unitsAfterFailedLoad();
 
-    assertThat(unitsAfterFailedLoad).isZero();
+    assertThat(unitsAfterFailedLoad).isEmpty();
   }
 
   @Test
@@ -180,16 +244,27 @@ class UnitLoaderTest {
   }
 
   @Test
+  void shouldLoadTheCountryOfEveryUnit() {
+    stageNamedUnit(TOP_UNIT_OF_UIO, null, null);
+    stageNamedUnit(FACULTY, TOP_UNIT_OF_UIO, null);
+
+    loader.load();
+
+    assertThat(loadedCountries())
+        .containsExactlyInAnyOrderEntriesOf(Map.of(TOP_UNIT_OF_UIO, NORWAY, FACULTY, NORWAY));
+  }
+
+  @Test
   void shouldLoadEveryStagedNameInItsLanguage() {
     stageUnit(TOP_UNIT_OF_UIO, null, ACRONYM_OF_UIO);
     stageName(TOP_UNIT_OF_UIO, NORWEGIAN_BOKMAAL, "Universitetet i Oslo");
-    stageName(TOP_UNIT_OF_UIO, ENGLISH, "University of Oslo");
+    stageName(TOP_UNIT_OF_UIO, ENGLISH, ENGLISH_NAME_OF_UIO);
 
     loader.load();
 
     assertThat(loadedNamesOf(TOP_UNIT_OF_UIO))
         .containsExactlyInAnyOrderEntriesOf(
-            Map.of(NORWEGIAN_BOKMAAL, "Universitetet i Oslo", ENGLISH, "University of Oslo"));
+            Map.of(NORWEGIAN_BOKMAAL, "Universitetet i Oslo", ENGLISH, ENGLISH_NAME_OF_UIO));
   }
 
   /** A constraint the domain knows nothing of, so the insert fails after validation has passed. */
@@ -199,11 +274,11 @@ class UnitLoaderTest {
         .execute();
   }
 
-  private int unitCountAfterFailedLoad() {
+  private Set<String> unitsAfterFailedLoad() {
     try {
       loader.load();
     } catch (IllegalStateException | DataAccessException expected) {
-      return sql.fetchCount(UNIT);
+      return sql.select(UNIT.IDENTIFIER).from(UNIT).fetchSet(UNIT.IDENTIFIER);
     }
     throw new AssertionError("The load should have failed");
   }
@@ -220,11 +295,24 @@ class UnitLoaderTest {
         .fetchMap(UNIT.IDENTIFIER, UNIT.ACRONYM);
   }
 
+  private Map<String, String> loadedCountries() {
+    return sql.select(UNIT.IDENTIFIER, UNIT.COUNTRY)
+        .from(UNIT)
+        .fetchMap(UNIT.IDENTIFIER, UNIT.COUNTRY);
+  }
+
   private Map<String, String> loadedNamesOf(String identifier) {
     return sql.select(UNIT_LABEL.LANGUAGE, UNIT_LABEL.TEXT)
         .from(UNIT_LABEL)
         .where(UNIT_LABEL.UNIT_IDENTIFIER.eq(identifier))
         .fetchMap(UNIT_LABEL.LANGUAGE, UNIT_LABEL.TEXT);
+  }
+
+  private void loadedBefore(String identifier, String name) {
+    sql.insertInto(UNIT, UNIT.IDENTIFIER, UNIT.COUNTRY).values(identifier, NORWAY).execute();
+    sql.insertInto(UNIT_LABEL, UNIT_LABEL.UNIT_IDENTIFIER, UNIT_LABEL.LANGUAGE, UNIT_LABEL.TEXT)
+        .values(identifier, NORWEGIAN_BOKMAAL, name)
+        .execute();
   }
 
   private void stageNamedUnit(String identifier, String parent, String acronym) {
@@ -237,8 +325,16 @@ class UnitLoaderTest {
             StagedUnits.UNIT,
             StagedUnits.IDENTIFIER,
             StagedUnits.PARENT_IDENTIFIER,
-            StagedUnits.ACRONYM)
-        .values(identifier, parent, acronym)
+            StagedUnits.ACRONYM,
+            StagedUnits.COUNTRY)
+        .values(identifier, parent, acronym, NORWAY)
+        .execute();
+  }
+
+  private void stagedCountryOf(String identifier, String country) {
+    sql.update(StagedUnits.UNIT)
+        .set(StagedUnits.COUNTRY, country)
+        .where(StagedUnits.IDENTIFIER.eq(identifier))
         .execute();
   }
 
