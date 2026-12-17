@@ -15,13 +15,14 @@ which comes from `FRIDA.INSTITUSJON`.
 | `parent_identifier` | the four `..._ORG_UNDER` columns | Missing when the unit points at itself, which makes it a root. |
 | `acronym` | `STEDAKRONYM` | Missing when the value is blank. |
 | `country` | `LANDKODE`, else the institution's `LANDKODE` | Two letters. Required by the load. |
+| `active` | `STATUS_SKAL_LISTES` | `true` for `J`, `false` for `N`, missing otherwise. Required by the load. |
 | name in `nb` | `STEDNAVN_BOKMAL` | Required in the source. |
 | name in `nn` | `STEDNAVN_NYNORSK` | No row when the name is missing. |
 | name in `en` | `STEDNAVN_ENGELSK` | No row when the name is missing. |
 
 | File | Query | Columns |
 | --- | --- | --- |
-| `unit.csv` | `unit.sql` | `identifier,parent_identifier,acronym,country` |
+| `unit.csv` | `unit.sql` | `identifier,parent_identifier,acronym,country,active` |
 | `unit_name.csv` | `unit_name.sql` | `identifier,language,text` |
 | `unit_part.csv` | `unit_part.sql` | `parent_identifier,child_identifier` |
 
@@ -40,12 +41,15 @@ which comes from `FRIDA.INSTITUSJON`.
   whose institutions have `FR`, `CN` and `CN`. The test database had none. The Cristin API leaves
   `country` out for these three today; nva-uac gives every unit a country, and the load refuses a
   unit without one (decided 14 December 2026).
+- **A unit is active when Cristin lists it.** The end date and the other two status flags are
+  not used, as in the Cristin API today. On 11 December 2026 production had 706 units that were
+  not listed and the test database 562, and no unit had a status other than `J` or `N`.
 - **The hierarchy is one relation in Cristin.** `unit_part.csv` is the parent of `unit.csv` read
   the other way. The reconciliation of the two directions can therefore not find a fault in the
   source, only in the extract and the transfer.
 - **Left out:** contact fields, addresses, URLs, institution type, organisational
-  level, status flags, validity dates and the successor (`..._ERSTATTES_AV`). The unit model has
-  no place for them yet.
+  level, the other two status flags, validity dates and the successor (`..._ERSTATTES_AV`). The
+  unit model has no place for them yet.
 
 ## Counts, 3 December 2026
 
@@ -74,8 +78,9 @@ of 7 December 2026 held 33 235 units and 50 051 names.
    no trimming. Checked on 4 December 2026 against IntelliJ IDEA 2026.3: what the format writes,
    `ExtractFile` reads back unchanged.
 4. Compare the row counts with the table above. `wc -l` gives one more because of the header,
-   and more still if a value holds a line break. A root looks like this: `185.90.0.0,,UIO,NO`.
-   The staging refuses a `unit.csv` made before the extract carried the country.
+   and more still if a value holds a line break. A root looks like this:
+   `185.90.0.0,,UIO,NO,true`. The staging refuses a `unit.csv` made before the extract carried
+   the country and the active state.
 5. Copy the files to `nva-uac/extract/units/` in the pipeline's bucket, which deletes objects
    after 90 days, and start the rehearsal:
 
@@ -104,6 +109,6 @@ of 7 December 2026 held 33 235 units and 50 051 names.
   in a record that supersedes ADR 0004 where it speaks of the extract.
 
 - **Closed units and successors.** 551 units are marked as not in use, and 64 have expired but
-  are still in use. `active` and `replacedBy` on a unit are proposed for Phase 1. What active
-  means is open, since Cristin's end date and status flags disagree, and so is how the Cristin
-  API treats closed units today.
+  are still in use. Neither is what active means: a unit is active when it is listed, as above.
+  Where a unit went is not in `FRIDA.STED` but in Cristin's change log, which comes as a file of
+  its own with `replacedBy` (NP-52610).

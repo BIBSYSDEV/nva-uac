@@ -30,6 +30,7 @@ public final class StagedUnits {
       field(name("parent_identifier"), String.class);
   public static final Field<String> ACRONYM = field(name("acronym"), String.class);
   public static final Field<String> COUNTRY = field(name("country"), String.class);
+  public static final Field<String> ACTIVE = field(name("active"), String.class);
   public static final Field<String> LANGUAGE = field(name("language"), String.class);
   public static final Field<String> TEXT = field(name("text"), String.class);
   public static final Field<String> LISTED_PARENT =
