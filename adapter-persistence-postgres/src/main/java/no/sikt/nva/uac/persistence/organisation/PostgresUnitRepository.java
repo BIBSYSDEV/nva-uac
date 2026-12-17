@@ -50,7 +50,8 @@ public final class PostgresUnitRepository implements UnitRepository {
         UnitIdentifier.parse(row.value1()),
         toLabels(row.value4()),
         Optional.ofNullable(row.value2()),
-        Optional.ofNullable(row.value3()).map(UnitIdentifier::parse));
+        Optional.ofNullable(row.value3()).map(UnitIdentifier::parse),
+        Optional.empty());
   }
 
   private static Labels toLabels(Result<Record2<String, String>> labels) {
