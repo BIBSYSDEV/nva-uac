@@ -6,6 +6,11 @@ CREATE TABLE IF NOT EXISTS staging.unit (
     acronym text
 );
 
+-- Columns added after the first rehearsal. CREATE TABLE IF NOT EXISTS leaves a table made before
+-- them as it is, so they are added here, to new and old tables alike.
+ALTER TABLE staging.unit
+    ADD COLUMN IF NOT EXISTS country text;
+
 CREATE TABLE IF NOT EXISTS staging.unit_name (
     identifier text NOT NULL,
     language text NOT NULL,
