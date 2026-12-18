@@ -38,13 +38,20 @@ class AdapterRulesTest {
                       .noneMatch(
                           subclass -> !subclass.isInterface() && CORE_CLASSES.test(subclass)));
 
-  /** The use cases in core and the adapter classes. */
+  /**
+   * The use cases in core and the adapter classes. A type declared inside the interface it
+   * implements is a case of that interface, part of what it says, and stands behind no port.
+   */
   private static final DescribedPredicate<JavaClass> IMPLEMENTATIONS =
       describe(
           "are classes that implement a core interface",
           javaClass ->
               !javaClass.isInterface()
-                  && javaClass.getAllRawInterfaces().stream().anyMatch(CORE_CLASSES));
+                  && javaClass.getAllRawInterfaces().stream().anyMatch(CORE_CLASSES)
+                  && javaClass
+                      .getEnclosingClass()
+                      .filter(javaClass.getRawInterfaces()::contains)
+                      .isEmpty());
 
   /** Classes may use each other within one top-level package, such as a unit of work. */
   private static final DescribedPredicate<Dependency> NO_IMPLEMENTATION_FROM_ELSEWHERE =
