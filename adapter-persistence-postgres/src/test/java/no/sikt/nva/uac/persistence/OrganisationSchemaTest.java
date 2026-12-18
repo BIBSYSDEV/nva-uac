@@ -2,9 +2,11 @@ package no.sikt.nva.uac.persistence;
 
 import static no.sikt.nva.uac.persistence.jooq.Tables.UNIT;
 import static no.sikt.nva.uac.persistence.jooq.Tables.UNIT_LABEL;
+import static no.sikt.nva.uac.persistence.jooq.Tables.UNIT_REPLACEMENT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.LocalDateTime;
 import no.sikt.nva.uac.shared.LanguageTag;
 import org.jooq.DSLContext;
 import org.jooq.SQLDialect;
@@ -26,6 +28,9 @@ class OrganisationSchemaTest {
   private static final String NORWEGIAN_BOKMAAL = "nb";
   private static final String NAME = "Universitetet i Oslo";
   private static final String NORWAY = "NO";
+  private static final String GONE_UNIT = "209.3.3.0";
+  private static final String SUCCESSOR = "209.3.2.0";
+  private static final LocalDateTime REPLACED_AT = LocalDateTime.of(2016, 1, 18, 10, 31, 7);
 
   private static MigratedDatabase database;
   private DSLContext sql;
@@ -44,6 +49,7 @@ class OrganisationSchemaTest {
   void emptyTables() {
     sql = DSL.using(database.dataSource(), SQLDialect.POSTGRES);
     sql.deleteFrom(UNIT).execute();
+    sql.deleteFrom(UNIT_REPLACEMENT).execute();
   }
 
   @ParameterizedTest
@@ -206,6 +212,64 @@ class OrganisationSchemaTest {
   private void insertUnit(String identifier, String parent) {
     sql.insertInto(UNIT, UNIT.IDENTIFIER, UNIT.PARENT_IDENTIFIER, UNIT.COUNTRY, UNIT.ACTIVE)
         .values(identifier, parent, NORWAY, true)
+        .execute();
+  }
+
+  @Test
+  void shouldAcceptAReplacementBetweenIdentifiersThatAreNoUnits() {
+    insertReplacement(GONE_UNIT, SUCCESSOR, REPLACED_AT);
+
+    assertThat(sql.fetchCount(UNIT_REPLACEMENT)).isEqualTo(1);
+  }
+
+  @Test
+  void shouldKeepTheTimeOfAReplacementToTheSecond() {
+    insertReplacement(GONE_UNIT, SUCCESSOR, REPLACED_AT);
+
+    assertThat(sql.fetchValue(UNIT_REPLACEMENT.REPLACED_AT)).isEqualTo(REPLACED_AT);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"209.3", "209.03.3.0", "209.3.3.0 "})
+  void shouldRejectAReplacementOfAMalformedIdentifier(String malformed) {
+    assertThatThrownBy(() -> insertReplacement(malformed, SUCCESSOR, REPLACED_AT))
+        .isInstanceOf(DataAccessException.class);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"209.3", "209.03.2.0", "209.3.2.0 "})
+  void shouldRejectAReplacementByAMalformedIdentifier(String malformed) {
+    assertThatThrownBy(() -> insertReplacement(GONE_UNIT, malformed, REPLACED_AT))
+        .isInstanceOf(DataAccessException.class);
+  }
+
+  @Test
+  void shouldRejectAReplacementOfAUnitByItself() {
+    assertThatThrownBy(() -> insertReplacement(GONE_UNIT, GONE_UNIT, REPLACED_AT))
+        .isInstanceOf(DataAccessException.class);
+  }
+
+  @Test
+  void shouldRejectAReplacementWithoutATime() {
+    assertThatThrownBy(() -> insertReplacement(GONE_UNIT, SUCCESSOR, null))
+        .isInstanceOf(DataAccessException.class);
+  }
+
+  @Test
+  void shouldRejectTheSameReplacementTwice() {
+    insertReplacement(GONE_UNIT, SUCCESSOR, REPLACED_AT);
+
+    assertThatThrownBy(() -> insertReplacement(GONE_UNIT, SUCCESSOR, REPLACED_AT.plusDays(1)))
+        .isInstanceOf(DataAccessException.class);
+  }
+
+  private void insertReplacement(String identifier, String replacedBy, LocalDateTime replacedAt) {
+    sql.insertInto(
+            UNIT_REPLACEMENT,
+            UNIT_REPLACEMENT.IDENTIFIER,
+            UNIT_REPLACEMENT.REPLACED_BY,
+            UNIT_REPLACEMENT.REPLACED_AT)
+        .values(identifier, replacedBy, replacedAt)
         .execute();
   }
 
