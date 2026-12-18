@@ -9,7 +9,6 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import no.sikt.nva.uac.http.security.Scopes;
 import no.sikt.nva.uac.organisation.FindUnit;
-import no.sikt.nva.uac.organisation.FoundUnit;
 import no.sikt.nva.uac.organisation.UnitIdentifier;
 
 /** Organisational units, by their dotted Cristin identifiers. */
@@ -23,21 +22,19 @@ public class OrganisationResource {
   }
 
   /**
-   * Returns the unit with the given identifier.
+   * Returns the unit with the given identifier, or the successor of a unit that is gone.
    *
-   * @throws NotFoundException when no unit has the identifier
+   * @throws NotFoundException when no unit has the identifier and no successor is found
    * @throws no.sikt.nva.uac.shared.InvalidIdentifierException when the identifier is malformed
    */
   @GET
   @Path("/{identifier}")
   @Produces(MediaType.APPLICATION_JSON)
   @RolesAllowed({Scopes.NVA_BACKEND, Scopes.ORGANISATION_READ})
-  public UnitRepresentation byIdentifier(@PathParam("identifier") String identifier) {
+  public FoundUnitRepresentation byIdentifier(@PathParam("identifier") String identifier) {
     return findUnit
         .byIdentifier(UnitIdentifier.parse(identifier))
-        // A unit that is gone is not found until the contract has a form for it
-        .flatMap(FoundUnit::unit)
-        .map(UnitRepresentation::from)
+        .map(FoundUnitRepresentation::from)
         .orElseThrow(NotFoundException::new);
   }
 }

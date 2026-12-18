@@ -40,7 +40,11 @@ paths:
       description: >-
         Returns the unit with the given dotted Cristin identifier, such as `185.15.2.10`, with
         its name in every language it is known in, the identifier of its parent unit, the
-        country it is in and whether it is active.
+        country it is in and whether it is active. A unit that is not active names the unit that
+        took over, at the end of its chain of changes, when that unit is active. A unit that is
+        gone from Cristin is answered with only its identifier and that successor, and is not
+        found when its chain ends in no active unit: in a unit that is not active, in an
+        identifier that is no unit, in a ring, or at a step with more than one target.
       operationId: getOrganisation
       parameters:
         - $ref: "#/components/parameters/unitIdentifier"
@@ -50,7 +54,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Unit"
+                oneOf:
+                  - $ref: "#/components/schemas/Unit"
+                  - $ref: "#/components/schemas/FormerUnit"
         "400":
           $ref: "#/components/responses/MalformedIdentifier"
         "401":
@@ -135,6 +141,30 @@ components:
           description: >-
             Whether the unit is active, which is what Cristin calls listed; its end date is not
             used. A unit that is not active keeps its name and its parent.
+        replacedBy:
+          $ref: "#/components/schemas/UnitIdentifier"
+          description: >-
+            The active unit at the end of the unit's chain of changes, never the next step.
+            Absent for an active unit, and for one whose chain ends in no active unit.
+    FormerUnit:
+      type: object
+      description: >-
+        A unit that is gone from Cristin, known only from its change log, with the active unit
+        that took over. It has no name, parent or country of its own.
+      required:
+        - id
+        - active
+        - replacedBy
+      additionalProperties: false
+      properties:
+        id:
+          $ref: "#/components/schemas/UnitIdentifier"
+        active:
+          type: boolean
+          const: false
+        replacedBy:
+          $ref: "#/components/schemas/UnitIdentifier"
+          description: The active unit at the end of the chain of changes, never the next step.
     Problem:
       type: object
       description: A problem details document as defined by RFC 9457.
