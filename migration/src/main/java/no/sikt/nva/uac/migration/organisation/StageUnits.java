@@ -13,10 +13,11 @@ import org.jooq.impl.DSL;
 
 /**
  * Fills the staging tables from the extract: one {@link ExtractFile} per table, named after it
- * ({@code unit.csv}, {@code unit_name.csv}, {@code unit_part.csv}), with the table's columns. What
- * staging held is replaced in one transaction, so staging is either the files or what it was. Other
- * files in the directory are left alone, so one extract can hold the files of later steps too.
- * Invoked by the Gradle task {@code stageUnits}, which passes the environment on.
+ * ({@code unit.csv}, {@code unit_name.csv}, {@code unit_part.csv}, {@code unit_replacement.csv}),
+ * with the table's columns. What staging held is replaced in one transaction, so staging is either
+ * the files or what it was. Other files in the directory are left alone, so one extract can hold
+ * the files of later steps too. Invoked by the Gradle task {@code stageUnits}, which passes the
+ * environment on.
  */
 public final class StageUnits {
 
@@ -39,7 +40,10 @@ public final class StageUnits {
               StagedUnits.UNIT_NAME,
               List.of(StagedUnits.IDENTIFIER, StagedUnits.LANGUAGE, StagedUnits.TEXT)),
           new Staged(
-              StagedUnits.UNIT_PART, List.of(StagedUnits.LISTED_PARENT, StagedUnits.LISTED_CHILD)));
+              StagedUnits.UNIT_PART, List.of(StagedUnits.LISTED_PARENT, StagedUnits.LISTED_CHILD)),
+          new Staged(
+              StagedUnits.UNIT_REPLACEMENT,
+              List.of(StagedUnits.IDENTIFIER, StagedUnits.REPLACED_BY, StagedUnits.REPLACED_AT)));
 
   private StageUnits() {
     // NO-OP
@@ -65,7 +69,7 @@ public final class StageUnits {
   }
 
   /**
-   * Replaces what is staged with the rows of the three files, and prints the count of each, or why
+   * Replaces what is staged with the rows of the four files, and prints the count of each, or why
    * nothing was staged.
    *
    * @return the number of rows staged

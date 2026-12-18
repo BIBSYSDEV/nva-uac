@@ -1,13 +1,14 @@
 # The unit extract from Cristin
 
-Three queries against Cristin's database give three CSV files, one per staging table
+Four queries against Cristin's database give four CSV files, one per staging table
 (`../../src/main/resources/staging/units.sql`). This note is the mapping from Cristin's schema
 to the unit model that the plan asks for (section 9, step 1).
 
 ## Mapping
 
 Everything comes from the table `FRIDA.STED`, except the country of a unit that has none,
-which comes from `FRIDA.INSTITUSJON`.
+which comes from `FRIDA.INSTITUSJON`, and where a unit went, which is Cristin's change log,
+`FRIDA.STED_ENDRINGSLOGG`.
 
 | nva-uac | Cristin | Note |
 | --- | --- | --- |
@@ -19,12 +20,16 @@ which comes from `FRIDA.INSTITUSJON`.
 | name in `nb` | `STEDNAVN_BOKMAL` | Required in the source. |
 | name in `nn` | `STEDNAVN_NYNORSK` | No row when the name is missing. |
 | name in `en` | `STEDNAVN_ENGELSK` | No row when the name is missing. |
+| replacement `identifier` | the four `..._FRA` columns of the log | Joined with dots. Need not be a unit. |
+| replacement `replaced_by` | the four `..._TIL` columns of the log | Joined with dots. Need not be a unit. |
+| replacement `replaced_at` | `DATO_ENDRING_GJFORT` | Date and time of day, Cristin's local time without a zone. |
 
 | File | Query | Columns |
 | --- | --- | --- |
 | `unit.csv` | `unit.sql` | `identifier,parent_identifier,acronym,country,active` |
 | `unit_name.csv` | `unit_name.sql` | `identifier,language,text` |
 | `unit_part.csv` | `unit_part.sql` | `parent_identifier,child_identifier` |
+| `unit_replacement.csv` | `unit_replacement.sql` | `identifier,replaced_by,replaced_at` |
 
 ## Choices
 
@@ -52,8 +57,9 @@ which comes from `FRIDA.INSTITUSJON`.
   11 December 2026 44 units in production and 40 in the test database were in that state, and
   they are errors in the data.
 - **Left out:** contact fields, addresses, URLs, institution type, organisational
-  level, the other two status flags, validity dates and the successor (`..._ERSTATTES_AV`). The
-  unit model has no place for them yet.
+  level, the other two status flags, validity dates and the successor on the unit
+  (`..._ERSTATTES_AV`), which only 4 units have; the change log holds the successors. The unit
+  model has no place for the rest yet.
 
 ## Counts, 3 December 2026
 
@@ -70,6 +76,12 @@ Every unit is reached from a root, and the hierarchy is six levels deep. 323 uni
 acronym of spaces only. The counts were made with `TRIM`, which removes spaces only; values of
 other blank characters alone would give a few rows less. The test database changes: the extract
 of 7 December 2026 held 33 235 units and 50 051 names.
+
+The change log held 3 652 rows in the test database on 17 December 2026 and 3 715 in production
+on 11 December. Every row in the test database has a time of day, none points at its own unit,
+no pair is there twice, and no number is missing. Every row is extracted, also the rows from
+units that are still listed: a chain from another unit can pass through them, though a listed
+unit is answered without a successor.
 
 ## Making the files
 
@@ -104,5 +116,5 @@ of 7 December 2026 held 33 235 units and 50 051 names.
 
 - **Closed units and successors.** 551 units are marked as not in use, and 64 have expired but
   are still in use. Neither is what active means: a unit is active when it is listed, as above.
-  Where a unit went is not in `FRIDA.STED` but in Cristin's change log, which comes as a file of
-  its own with `replacedBy` (NP-52610).
+  Still open is a unit with more than one target in the change log: like the Cristin API, nva-uac
+  gives it no successor, and a rule for splits is left for later.
