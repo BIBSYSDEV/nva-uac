@@ -39,8 +39,8 @@ paths:
       summary: One organisational unit
       description: >-
         Returns the unit with the given dotted Cristin identifier, such as `185.15.2.10`, with
-        its name in every language it is known in, the identifier of its parent unit and the
-        country it is in.
+        its name in every language it is known in, the identifier of its parent unit, the
+        country it is in and whether it is active.
       operationId: getOrganisation
       parameters:
         - $ref: "#/components/parameters/unitIdentifier"
@@ -106,6 +106,7 @@ components:
         - id
         - name
         - country
+        - active
       properties:
         id:
           $ref: "#/components/schemas/UnitIdentifier"
@@ -129,6 +130,11 @@ components:
           pattern: "^[A-Z]{2}$"
           examples:
             - "NO"
+        active:
+          type: boolean
+          description: >-
+            Whether the unit is active, which is what Cristin calls listed; its end date is not
+            used. A unit that is not active keeps its name and its parent.
     Problem:
       type: object
       description: A problem details document as defined by RFC 9457.
