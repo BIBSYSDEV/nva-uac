@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -31,6 +32,8 @@ class StageUnitsTest {
   private static final String UNITS = "unit.csv";
   private static final String NAMES = "unit_name.csv";
   private static final String PARTS = "unit_part.csv";
+  private static final String REPLACEMENTS = "unit_replacement.csv";
+  private static final String REPLACED_AT = "2016-01-18T10:31:07";
   private static final String UNIT_HEADER = "identifier,parent_identifier,acronym,country,active";
   private static final String NAME_HEADER = "identifier,language,text";
   private static final String STAGING = "staging";
@@ -58,12 +61,16 @@ class StageUnitsTest {
     write(UNITS, UNIT_HEADER, UIO + ",,UIO,NO,true", FACULTY + "," + UIO + ",,NO,false");
     write(NAMES, NAME_HEADER, UIO + ",nb,Universitetet i Oslo", FACULTY + ",nb,Et fakultet");
     write(PARTS, "parent_identifier,child_identifier", UIO + "," + FACULTY);
+    write(
+        REPLACEMENTS,
+        "identifier,replaced_by,replaced_at",
+        "185.29.0.0," + UIO + "," + REPLACED_AT);
     StageUnits.run(sql, extract, DISCARDED);
   }
 
   @Test
-  void shouldStageTheRowsOfTheThreeFiles() {
-    assertThat(stagedRows()).containsExactly(2, 2, 1);
+  void shouldStageTheRowsOfTheFourFiles() {
+    assertThat(stagedRows()).containsExactly(2, 2, 1, 1);
   }
 
   @Test
@@ -135,11 +142,29 @@ class StageUnitsTest {
 
   @Test
   void shouldLeaveOtherFilesInTheDirectoryAlone() throws IOException {
-    write("unit_replacement.csv", "identifier,replaced_by,replaced_on", "209.3.3.0,209.3.2.0,");
+    write("unit_note.csv", "identifier,note", UIO + ",");
 
     StageUnits.run(sql, extract, DISCARDED);
 
-    assertThat(stagedRows()).containsExactly(2, 2, 1);
+    assertThat(stagedRows()).containsExactly(2, 2, 1, 1);
+  }
+
+  @Test
+  void shouldStageTheTimeOfAReplacementAsItIsWritten() {
+    var staged =
+        sql.select(StagedUnits.REPLACED_AT)
+            .from(StagedUnits.UNIT_REPLACEMENT)
+            .fetchOne(StagedUnits.REPLACED_AT);
+
+    assertThat(staged).isEqualTo(REPLACED_AT);
+  }
+
+  @Test
+  void shouldRefuseAnExtractWithoutTheChangeLog() throws IOException {
+    Files.delete(extract.resolve(REPLACEMENTS));
+
+    assertThatThrownBy(() -> StageUnits.run(sql, extract, DISCARDED))
+        .isInstanceOf(UncheckedIOException.class);
   }
 
   @Test
@@ -148,7 +173,7 @@ class StageUnitsTest {
 
     StageUnits.run(sql, extract, DISCARDED);
 
-    assertThat(stagedRows()).containsExactly(1, 2, 1);
+    assertThat(stagedRows()).containsExactly(1, 2, 1, 1);
   }
 
   @Test
@@ -209,7 +234,7 @@ class StageUnitsTest {
 
     var refusal = catchThrowable(() -> StageUnits.run(sql, extract, DISCARDED));
 
-    assertThat(stagedRows()).as("after %s", refusal).containsExactly(2, 2, 1);
+    assertThat(stagedRows()).as("after %s", refusal).containsExactly(2, 2, 1, 1);
   }
 
   @Test
@@ -225,7 +250,7 @@ class StageUnitsTest {
 
     StageUnits.connectAndRun(environment, DISCARDED);
 
-    assertThat(stagedRows()).containsExactly(1, 2, 1);
+    assertThat(stagedRows()).containsExactly(1, 2, 1, 1);
   }
 
   @Test
@@ -241,7 +266,8 @@ class StageUnitsTest {
     return List.of(
         sql.fetchCount(StagedUnits.UNIT),
         sql.fetchCount(StagedUnits.UNIT_NAME),
-        sql.fetchCount(StagedUnits.UNIT_PART));
+        sql.fetchCount(StagedUnits.UNIT_PART),
+        sql.fetchCount(StagedUnits.UNIT_REPLACEMENT));
   }
 
   private void write(String file, String... rows) throws IOException {
