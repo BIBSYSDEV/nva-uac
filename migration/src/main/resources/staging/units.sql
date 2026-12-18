@@ -24,3 +24,10 @@ CREATE TABLE IF NOT EXISTS staging.unit_part (
     child_identifier text NOT NULL,
     PRIMARY KEY (parent_identifier, child_identifier)
 );
+
+CREATE TABLE IF NOT EXISTS staging.unit_replacement (
+    identifier text NOT NULL,
+    replaced_by text NOT NULL,
+    replaced_at text,
+    PRIMARY KEY (identifier, replaced_by)
+);
