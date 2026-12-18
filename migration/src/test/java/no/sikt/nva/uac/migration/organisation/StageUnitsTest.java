@@ -31,8 +31,9 @@ class StageUnitsTest {
   private static final String UNITS = "unit.csv";
   private static final String NAMES = "unit_name.csv";
   private static final String PARTS = "unit_part.csv";
-  private static final String UNIT_HEADER = "identifier,parent_identifier,acronym,country";
+  private static final String UNIT_HEADER = "identifier,parent_identifier,acronym,country,active";
   private static final String NAME_HEADER = "identifier,language,text";
+  private static final String STAGING = "staging";
   private static final String DATABASE_DOWN = "The database is down";
   private static final PrintStream DISCARDED =
       new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8);
@@ -54,7 +55,7 @@ class StageUnitsTest {
   @BeforeEach
   void stageAnExtractOfTwoUnits() throws IOException {
     sql = DSL.using(database.dataSource(), SQLDialect.POSTGRES);
-    write(UNITS, UNIT_HEADER, UIO + ",,UIO,NO", FACULTY + "," + UIO + ",,NO");
+    write(UNITS, UNIT_HEADER, UIO + ",,UIO,NO,true", FACULTY + "," + UIO + ",,NO,false");
     write(NAMES, NAME_HEADER, UIO + ",nb,Universitetet i Oslo", FACULTY + ",nb,Et fakultet");
     write(PARTS, "parent_identifier,child_identifier", UIO + "," + FACULTY);
     StageUnits.run(sql, extract, DISCARDED);
@@ -86,8 +87,8 @@ class StageUnitsTest {
 
   @Test
   void shouldAddTheCountryToAStagingTableMadeBeforeIt() {
-    sql.dropSchema("staging").cascade().execute();
-    sql.createSchema("staging").execute();
+    sql.dropSchema(STAGING).cascade().execute();
+    sql.createSchema(STAGING).execute();
     sql.createTable(StagedUnits.UNIT)
         .columns(StagedUnits.IDENTIFIER, StagedUnits.PARENT_IDENTIFIER, StagedUnits.ACRONYM)
         .execute();
@@ -98,8 +99,52 @@ class StageUnitsTest {
   }
 
   @Test
+  void shouldStageWhetherEachUnitIsActive() {
+    var staged =
+        sql.select(StagedUnits.IDENTIFIER, StagedUnits.ACTIVE)
+            .from(StagedUnits.UNIT)
+            .fetchMap(StagedUnits.IDENTIFIER, StagedUnits.ACTIVE);
+
+    assertThat(staged).isEqualTo(Map.of(UIO, "true", FACULTY, "false"));
+  }
+
+  @Test
+  void shouldRefuseAnExtractMadeBeforeItCarriedTheActiveState() throws IOException {
+    write(UNITS, "identifier,parent_identifier,acronym,country", UIO + ",,,NO");
+
+    assertThatThrownBy(() -> StageUnits.run(sql, extract, DISCARDED))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void shouldAddTheActiveStateToAStagingTableMadeBeforeIt() {
+    sql.dropSchema(STAGING).cascade().execute();
+    sql.createSchema(STAGING).execute();
+    sql.createTable(StagedUnits.UNIT)
+        .columns(
+            StagedUnits.IDENTIFIER,
+            StagedUnits.PARENT_IDENTIFIER,
+            StagedUnits.ACRONYM,
+            StagedUnits.COUNTRY)
+        .execute();
+
+    StageUnits.run(sql, extract, DISCARDED);
+
+    assertThat(sql.fetchCount(StagedUnits.UNIT, StagedUnits.ACTIVE.isNotNull())).isEqualTo(2);
+  }
+
+  @Test
+  void shouldLeaveOtherFilesInTheDirectoryAlone() throws IOException {
+    write("unit_replacement.csv", "identifier,replaced_by,replaced_on", "209.3.3.0,209.3.2.0,");
+
+    StageUnits.run(sql, extract, DISCARDED);
+
+    assertThat(stagedRows()).containsExactly(2, 2, 1);
+  }
+
+  @Test
   void shouldReplaceWhatWasStagedBefore() throws IOException {
-    write(UNITS, UNIT_HEADER, UIO + ",,,NO");
+    write(UNITS, UNIT_HEADER, UIO + ",,,NO,true");
 
     StageUnits.run(sql, extract, DISCARDED);
 
@@ -159,7 +204,7 @@ class StageUnitsTest {
 
   @Test
   void shouldKeepWhatWasStagedWhenALaterFileIsRefused() throws IOException {
-    write(UNITS, UNIT_HEADER, UIO + ",,,NO");
+    write(UNITS, UNIT_HEADER, UIO + ",,,NO,true");
     write(PARTS, "child_identifier,parent_identifier", FACULTY + "," + UIO);
 
     var refusal = catchThrowable(() -> StageUnits.run(sql, extract, DISCARDED));
@@ -169,7 +214,7 @@ class StageUnitsTest {
 
   @Test
   void shouldStageInTheDatabaseTheEnvironmentNames() throws IOException {
-    write(UNITS, UNIT_HEADER, UIO + ",,,NO");
+    write(UNITS, UNIT_HEADER, UIO + ",,,NO,true");
     var arguments = database.connectionArguments();
     var environment =
         Map.of(

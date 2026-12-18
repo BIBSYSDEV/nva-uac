@@ -14,7 +14,8 @@ import org.jooq.impl.DSL;
 /**
  * Fills the staging tables from the extract: one {@link ExtractFile} per table, named after it
  * ({@code unit.csv}, {@code unit_name.csv}, {@code unit_part.csv}), with the table's columns. What
- * staging held is replaced in one transaction, so staging is either the files or what it was.
+ * staging held is replaced in one transaction, so staging is either the files or what it was. Other
+ * files in the directory are left alone, so one extract can hold the files of later steps too.
  * Invoked by the Gradle task {@code stageUnits}, which passes the environment on.
  */
 public final class StageUnits {
@@ -32,7 +33,8 @@ public final class StageUnits {
                   StagedUnits.IDENTIFIER,
                   StagedUnits.PARENT_IDENTIFIER,
                   StagedUnits.ACRONYM,
-                  StagedUnits.COUNTRY)),
+                  StagedUnits.COUNTRY,
+                  StagedUnits.ACTIVE)),
           new Staged(
               StagedUnits.UNIT_NAME,
               List.of(StagedUnits.IDENTIFIER, StagedUnits.LANGUAGE, StagedUnits.TEXT)),
