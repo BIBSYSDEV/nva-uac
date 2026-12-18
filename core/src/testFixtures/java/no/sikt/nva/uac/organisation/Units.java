@@ -7,7 +7,7 @@ import no.sikt.nva.uac.shared.Labels;
 import no.sikt.nva.uac.shared.LanguageTag;
 import no.sikt.nva.uac.shared.LanguageTaggedText;
 
-/** Test data: well-formed, active units in Norway, named in Norwegian Bokmål. */
+/** Test data: well-formed units in Norway, named in Norwegian Bokmål, active unless said. */
 public final class Units {
 
   private static final LanguageTag NORWEGIAN_BOKMAAL = new LanguageTag("nb");
@@ -38,6 +38,17 @@ public final class Units {
         Optional.of(parent.identifier()),
         NORWAY,
         ACTIVE);
+  }
+
+  /** A unit that is not active, with the given identifier and name, under the given parent. */
+  public static Unit inactiveUnitWithin(Unit parent, String dottedIdentifier, String name) {
+    return new Unit(
+        UnitIdentifier.parse(dottedIdentifier),
+        named(name),
+        Optional.empty(),
+        Optional.of(parent.identifier()),
+        NORWAY,
+        false);
   }
 
   private static Labels named(String name) {

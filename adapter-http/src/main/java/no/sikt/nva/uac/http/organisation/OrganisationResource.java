@@ -9,6 +9,7 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import no.sikt.nva.uac.http.security.Scopes;
 import no.sikt.nva.uac.organisation.FindUnit;
+import no.sikt.nva.uac.organisation.FoundUnit;
 import no.sikt.nva.uac.organisation.UnitIdentifier;
 
 /** Organisational units, by their dotted Cristin identifiers. */
@@ -34,6 +35,8 @@ public class OrganisationResource {
   public UnitRepresentation byIdentifier(@PathParam("identifier") String identifier) {
     return findUnit
         .byIdentifier(UnitIdentifier.parse(identifier))
+        // A unit that is gone is not found until the contract has a form for it
+        .flatMap(FoundUnit::unit)
         .map(UnitRepresentation::from)
         .orElseThrow(NotFoundException::new);
   }
