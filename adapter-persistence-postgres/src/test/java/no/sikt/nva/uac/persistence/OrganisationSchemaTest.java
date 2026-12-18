@@ -90,6 +90,26 @@ class OrganisationSchemaTest {
   }
 
   @Test
+  void shouldAcceptUnitThatIsNotActive() {
+    insertRootWithActiveState(TOP_UNIT_OF_UIO, false);
+
+    assertThat(sql.fetchValue(UNIT.ACTIVE)).isFalse();
+  }
+
+  @Test
+  void shouldRejectUnitWithoutActiveState() {
+    assertThatThrownBy(() -> insertRootWithActiveState(TOP_UNIT_OF_UIO, null))
+        .isInstanceOf(DataAccessException.class);
+  }
+
+  @Test
+  void shouldCountUnitAsActiveUntilTheLoadWritesTheState() {
+    insertRoot(TOP_UNIT_OF_UIO);
+
+    assertThat(sql.fetchValue(UNIT.ACTIVE)).isTrue();
+  }
+
+  @Test
   void shouldRejectUnitAsItsOwnParent() {
     assertThatThrownBy(() -> insertUnit(FACULTY_AT_UIO, FACULTY_AT_UIO))
         .isInstanceOf(DataAccessException.class);
@@ -169,6 +189,12 @@ class OrganisationSchemaTest {
 
   private void insertRootIn(String identifier, String country) {
     sql.insertInto(UNIT, UNIT.IDENTIFIER, UNIT.COUNTRY).values(identifier, country).execute();
+  }
+
+  private void insertRootWithActiveState(String identifier, Boolean active) {
+    sql.insertInto(UNIT, UNIT.IDENTIFIER, UNIT.COUNTRY, UNIT.ACTIVE)
+        .values(identifier, NORWAY, active)
+        .execute();
   }
 
   private void insertUnit(String identifier, String parent) {
