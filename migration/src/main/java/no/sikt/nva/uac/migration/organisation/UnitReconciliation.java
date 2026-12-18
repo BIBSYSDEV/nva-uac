@@ -2,6 +2,7 @@ package no.sikt.nva.uac.migration.organisation;
 
 import static no.sikt.nva.uac.persistence.jooq.Tables.UNIT;
 import static no.sikt.nva.uac.persistence.jooq.Tables.UNIT_LABEL;
+import static no.sikt.nva.uac.persistence.jooq.Tables.UNIT_REPLACEMENT;
 import static org.jooq.impl.DSL.row;
 import static org.jooq.impl.DSL.select;
 
@@ -9,6 +10,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import no.sikt.nva.uac.organisation.UnitIdentifier;
 import org.jooq.DSLContext;
 
@@ -37,6 +39,8 @@ public final class UnitReconciliation {
         sql.fetchCount(UNIT),
         sql.fetchCount(StagedUnits.UNIT_NAME),
         sql.fetchCount(UNIT_LABEL),
+        sql.fetchCount(StagedUnits.UNIT_REPLACEMENT),
+        sql.fetchCount(UNIT_REPLACEMENT),
         malformedIdentifiers(),
         unitsNotLoaded(),
         parentsNotStaged(),
@@ -45,7 +49,32 @@ public final class UnitReconciliation {
         unitsWithoutActiveState(),
         namesWithoutUnit(),
         childrenNotListedByParent(),
-        listedChildrenClaimingAnotherParent());
+        listedChildrenClaimingAnotherParent(),
+        malformedReplacementIdentifiers(),
+        replacementsWithoutTime());
+  }
+
+  private Set<String> malformedReplacementIdentifiers() {
+    return sql
+        .select(StagedUnits.IDENTIFIER, StagedUnits.REPLACED_BY)
+        .from(StagedUnits.UNIT_REPLACEMENT)
+        .fetch()
+        .stream()
+        .flatMap(row -> Stream.of(row.value1(), row.value2()))
+        .filter(UnitReconciliation::isMalformed)
+        .map(UnitReconciliation::masked)
+        .collect(Collectors.toUnmodifiableSet());
+  }
+
+  private Set<String> replacementsWithoutTime() {
+    return sql
+        .select(StagedUnits.IDENTIFIER, StagedUnits.REPLACED_AT)
+        .from(StagedUnits.UNIT_REPLACEMENT)
+        .fetch()
+        .stream()
+        .filter(row -> UnitLoader.timeIn(row.value2()).isEmpty())
+        .map(row -> masked(row.value1()))
+        .collect(Collectors.toUnmodifiableSet());
   }
 
   private Set<String> malformedIdentifiers() {

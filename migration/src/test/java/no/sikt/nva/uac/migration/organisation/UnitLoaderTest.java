@@ -2,9 +2,12 @@ package no.sikt.nva.uac.migration.organisation;
 
 import static no.sikt.nva.uac.persistence.jooq.Tables.UNIT;
 import static no.sikt.nva.uac.persistence.jooq.Tables.UNIT_LABEL;
+import static no.sikt.nva.uac.persistence.jooq.Tables.UNIT_REPLACEMENT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -33,6 +36,9 @@ class UnitLoaderTest {
   private static final String ENGLISH_NAME_OF_UIO = "University of Oslo";
   private static final String TAG_LONGER_THAN_THE_COLUMN = "nb-aaaaaaaa-bbbbbbbb-cccccccc-dddddddd";
   private static final String REFUSAL = "refusal_for_this_test_only";
+  private static final String GONE_UNIT = "209.3.3.0";
+  private static final String SUCCESSOR = "209.3.2.0";
+  private static final String REPLACED_AT = "2016-01-18T10:31:07";
 
   private static MigratedDatabase database;
   private DSLContext sql;
@@ -54,7 +60,9 @@ class UnitLoaderTest {
     StagedUnits.createIn(sql);
     sql.deleteFrom(StagedUnits.UNIT_NAME).execute();
     sql.deleteFrom(StagedUnits.UNIT).execute();
+    sql.deleteFrom(StagedUnits.UNIT_REPLACEMENT).execute();
     sql.deleteFrom(UNIT).execute();
+    sql.deleteFrom(UNIT_REPLACEMENT).execute();
     sql.alterTable(UNIT).dropConstraintIfExists(REFUSAL).execute();
     loader = new UnitLoader(sql);
   }
@@ -298,6 +306,53 @@ class UnitLoaderTest {
             Map.of(NORWEGIAN_BOKMAAL, "Universitetet i Oslo", ENGLISH, ENGLISH_NAME_OF_UIO));
   }
 
+  @Test
+  void shouldLoadEveryRowOfTheChangeLog() {
+    stageNamedUnit(SUCCESSOR, null, null);
+    stageReplacement(GONE_UNIT, SUCCESSOR, REPLACED_AT);
+
+    loader.load();
+
+    assertThat(loadedReplacements())
+        .containsExactly(List.of(GONE_UNIT, SUCCESSOR, LocalDateTime.parse(REPLACED_AT)));
+  }
+
+  @Test
+  void shouldReplaceTheChangeLogTheTableHeld() {
+    stageNamedUnit(SUCCESSOR, null, null);
+    stageReplacement(GONE_UNIT, SUCCESSOR, REPLACED_AT);
+    sql.insertInto(
+            UNIT_REPLACEMENT,
+            UNIT_REPLACEMENT.IDENTIFIER,
+            UNIT_REPLACEMENT.REPLACED_BY,
+            UNIT_REPLACEMENT.REPLACED_AT)
+        .values("1.0.0.0", "0.0.0.0", LocalDateTime.parse(REPLACED_AT))
+        .execute();
+
+    loader.load();
+
+    assertThat(loadedReplacements())
+        .containsExactly(List.of(GONE_UNIT, SUCCESSOR, LocalDateTime.parse(REPLACED_AT)));
+  }
+
+  @Test
+  void shouldRejectAStagedReplacementWithoutATimeOfTheRequiredForm() {
+    stageNamedUnit(SUCCESSOR, null, null);
+    stageReplacement(GONE_UNIT, SUCCESSOR, "18.01.2016 10:31:07");
+
+    assertThatThrownBy(loader::load)
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessage(UnitLoader.REPLACEMENT_WITHOUT_TIME + ": " + GONE_UNIT);
+  }
+
+  @Test
+  void shouldRejectAMalformedIdentifierInTheChangeLog() {
+    stageNamedUnit(SUCCESSOR, null, null);
+    stageReplacement("209.03.3.0", SUCCESSOR, REPLACED_AT);
+
+    assertThatThrownBy(loader::load).isInstanceOf(InvalidIdentifierException.class);
+  }
+
   /** A constraint the domain knows nothing of, so the insert fails after validation has passed. */
   private void makeTheDatabaseRefuse(String identifier) {
     sql.alterTable(UNIT)
@@ -336,6 +391,23 @@ class UnitLoaderTest {
     return sql.select(UNIT.IDENTIFIER, UNIT.ACTIVE)
         .from(UNIT)
         .fetchMap(UNIT.IDENTIFIER, UNIT.ACTIVE);
+  }
+
+  private List<List<Object>> loadedReplacements() {
+    return sql.select(
+            UNIT_REPLACEMENT.IDENTIFIER, UNIT_REPLACEMENT.REPLACED_BY, UNIT_REPLACEMENT.REPLACED_AT)
+        .from(UNIT_REPLACEMENT)
+        .fetch(row -> List.of(row.value1(), row.value2(), row.value3()));
+  }
+
+  private void stageReplacement(String identifier, String replacedBy, String replacedAt) {
+    sql.insertInto(
+            StagedUnits.UNIT_REPLACEMENT,
+            StagedUnits.IDENTIFIER,
+            StagedUnits.REPLACED_BY,
+            StagedUnits.REPLACED_AT)
+        .values(identifier, replacedBy, replacedAt)
+        .execute();
   }
 
   private Map<String, String> loadedNamesOf(String identifier) {

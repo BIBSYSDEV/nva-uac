@@ -1,6 +1,7 @@
 package no.sikt.nva.uac.migration.organisation;
 
 import static no.sikt.nva.uac.persistence.jooq.Tables.UNIT;
+import static no.sikt.nva.uac.persistence.jooq.Tables.UNIT_REPLACEMENT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -23,6 +24,7 @@ class UnitReconciliationTest {
   private static final String LEADING_ZERO = "185.015.0.0";
   private static final String WITH_LETTERS = "185.0.0.0x";
   private static final String MASKED = "185.0.0.0?";
+  private static final String REPLACED_AT = "2016-01-18T10:31:07";
 
   private static MigratedDatabase database;
   private DSLContext sql;
@@ -45,7 +47,9 @@ class UnitReconciliationTest {
     sql.deleteFrom(StagedUnits.UNIT_NAME).execute();
     sql.deleteFrom(StagedUnits.UNIT_PART).execute();
     sql.deleteFrom(StagedUnits.UNIT).execute();
+    sql.deleteFrom(StagedUnits.UNIT_REPLACEMENT).execute();
     sql.deleteFrom(UNIT).execute();
+    sql.deleteFrom(UNIT_REPLACEMENT).execute();
     reconciliation = new UnitReconciliation(sql);
   }
 
@@ -135,6 +139,38 @@ class UnitReconciliationTest {
     var report = reconciliation.report();
 
     assertThat(report.isClean()).isFalse();
+  }
+
+  @Test
+  void shouldNotBeCleanWhenTheChangeLogIsNotLoaded() {
+    stageUnit(UIO, null);
+    stageName(UIO, NAME_OF_UIO);
+    new UnitLoader(sql).load();
+    stageReplacement(FACULTY, UIO, REPLACED_AT);
+
+    var report = reconciliation.report();
+
+    assertThat(report.isClean()).isFalse();
+  }
+
+  @Test
+  void shouldListMaskedIdentifiersInTheChangeLogThatAreMalformed() {
+    stageReplacement(LEADING_ZERO, WITH_LETTERS, REPLACED_AT);
+
+    var report = reconciliation.report();
+
+    assertThat(report.malformedReplacementIdentifiers())
+        .containsExactlyInAnyOrder(LEADING_ZERO, MASKED);
+  }
+
+  @Test
+  void shouldListReplacementsWithoutATime() {
+    stageReplacement(FACULTY, UIO, null);
+    stageReplacement(DISOWNED_UNIT, UIO, "18.01.2016");
+
+    var report = reconciliation.report();
+
+    assertThat(report.replacementsWithoutTime()).containsExactlyInAnyOrder(FACULTY, DISOWNED_UNIT);
   }
 
   @Test
@@ -248,6 +284,8 @@ class UnitReconciliationTest {
         .contains("Parents not staged: 1 (" + UNSTAGED_PARENT + ")")
         .contains("Units without a country: none")
         .contains("Units without an active state: none")
+        .contains("| Replacements | 0 | 0 |")
+        .contains("Replacements without a time: none")
         .contains("Children their parent does not list: 1 (" + FACULTY + ")")
         .contains(
             "Listed children claiming another parent: 1 (" + UIO + " -> " + DISOWNED_UNIT + ")")
@@ -268,6 +306,16 @@ class UnitReconciliationTest {
   private void stageUnitWithoutCountry(String identifier) {
     sql.insertInto(StagedUnits.UNIT, StagedUnits.IDENTIFIER, StagedUnits.ACTIVE)
         .values(identifier, "true")
+        .execute();
+  }
+
+  private void stageReplacement(String identifier, String replacedBy, String replacedAt) {
+    sql.insertInto(
+            StagedUnits.UNIT_REPLACEMENT,
+            StagedUnits.IDENTIFIER,
+            StagedUnits.REPLACED_BY,
+            StagedUnits.REPLACED_AT)
+        .values(identifier, replacedBy, replacedAt)
         .execute();
   }
 
