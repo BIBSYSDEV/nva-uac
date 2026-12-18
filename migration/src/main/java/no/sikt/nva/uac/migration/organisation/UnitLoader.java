@@ -52,7 +52,8 @@ public final class UnitLoader {
   public static final String UNIT_WITHOUT_ACTIVE_STATE =
       "A staged unit is not marked true or false for active";
 
-  private static final Map<String, Boolean> ACTIVE_STATES = Map.of("true", true, "false", false);
+  /** The staged values the load takes for whether a unit is active, and what each means. */
+  static final Map<String, Boolean> ACTIVE_STATES = Map.of("true", true, "false", false);
 
   private final DSLContext sql;
 
