@@ -56,8 +56,8 @@ class OrganisationSchemaTest {
   @ValueSource(strings = {"", " ", "\t", "\n", " \t\r\n "})
   void shouldRejectBlankAcronym(String blank) {
     assertThatThrownBy(() ->
-            sql.insertInto(UNIT, UNIT.IDENTIFIER, UNIT.ACRONYM, UNIT.COUNTRY)
-                .values(TOP_UNIT_OF_UIO, blank, NORWAY)
+            sql.insertInto(UNIT, UNIT.IDENTIFIER, UNIT.ACRONYM, UNIT.COUNTRY, UNIT.ACTIVE)
+                .values(TOP_UNIT_OF_UIO, blank, NORWAY, true)
                 .execute())
         .isInstanceOf(DataAccessException.class);
   }
@@ -84,8 +84,10 @@ class OrganisationSchemaTest {
 
   @Test
   void shouldRejectUnitWithoutCountry() {
-    assertThatThrownBy(
-            () -> sql.insertInto(UNIT, UNIT.IDENTIFIER).values(TOP_UNIT_OF_UIO).execute())
+    assertThatThrownBy(() ->
+            sql.insertInto(UNIT, UNIT.IDENTIFIER, UNIT.ACTIVE)
+                .values(TOP_UNIT_OF_UIO, true)
+                .execute())
         .isInstanceOf(DataAccessException.class);
   }
 
@@ -103,10 +105,12 @@ class OrganisationSchemaTest {
   }
 
   @Test
-  void shouldCountUnitAsActiveUntilTheLoadWritesTheState() {
-    insertRoot(TOP_UNIT_OF_UIO);
-
-    assertThat(sql.fetchValue(UNIT.ACTIVE)).isTrue();
+  void shouldRejectUnitWrittenWithoutTheActiveState() {
+    assertThatThrownBy(() ->
+            sql.insertInto(UNIT, UNIT.IDENTIFIER, UNIT.COUNTRY)
+                .values(TOP_UNIT_OF_UIO, NORWAY)
+                .execute())
+        .isInstanceOf(DataAccessException.class);
   }
 
   @Test
@@ -188,7 +192,9 @@ class OrganisationSchemaTest {
   }
 
   private void insertRootIn(String identifier, String country) {
-    sql.insertInto(UNIT, UNIT.IDENTIFIER, UNIT.COUNTRY).values(identifier, country).execute();
+    sql.insertInto(UNIT, UNIT.IDENTIFIER, UNIT.COUNTRY, UNIT.ACTIVE)
+        .values(identifier, country, true)
+        .execute();
   }
 
   private void insertRootWithActiveState(String identifier, Boolean active) {
@@ -198,8 +204,8 @@ class OrganisationSchemaTest {
   }
 
   private void insertUnit(String identifier, String parent) {
-    sql.insertInto(UNIT, UNIT.IDENTIFIER, UNIT.PARENT_IDENTIFIER, UNIT.COUNTRY)
-        .values(identifier, parent, NORWAY)
+    sql.insertInto(UNIT, UNIT.IDENTIFIER, UNIT.PARENT_IDENTIFIER, UNIT.COUNTRY, UNIT.ACTIVE)
+        .values(identifier, parent, NORWAY, true)
         .execute();
   }
 
