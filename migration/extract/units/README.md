@@ -77,11 +77,12 @@ acronym of spaces only. The counts were made with `TRIM`, which removes spaces o
 other blank characters alone would give a few rows less. The test database changes: the extract
 of 7 December 2026 held 33 235 units and 50 051 names.
 
-The change log held 3 652 rows in the test database on 17 December 2026 and 3 715 in production
-on 11 December. Every row in the test database has a time of day, none points at its own unit,
-no pair is there twice, and no number is missing. Every row is extracted, also the rows from
-units that are still listed: a chain from another unit can pass through them, though a listed
-unit is answered without a successor.
+The change log held 3 652 rows in the test database on 17 December 2026 and 3 715 in production on
+11 December. In neither does a row point at its own unit. Every row in the test database has a
+time of day, no pair is there twice, and no number is missing; production is not checked for those
+three yet, and the staging refuses a pair that is there twice. Every row is extracted, also the
+rows from units that are still listed: a chain from another unit can pass through them, though a
+listed unit is answered without a successor.
 
 ## Making the files
 

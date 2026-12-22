@@ -34,21 +34,22 @@ that alters `unit` meanwhile waits for it, and the function's reads queue behind
 ## The parts
 
 `src/main/resources/staging/units.sql` creates the staging tables: `unit` with each unit's own
-claim of a parent, `unit_name`, and `unit_part` with each parent's listing of its parts.
-`UnitLoader` replaces the units and their names in one transaction, parents before children by
-the `partOf` relation; nothing is read from the identifiers (ADR 0003). It deletes rather than
-truncates, so the function reads the old units until the commit.
+claim of a parent, `unit_name`, `unit_part` with each parent's listing of its parts, and
+`unit_replacement` with the change log of units. `UnitLoader` replaces the units, their names and
+the change log in one transaction, parents before children by the `partOf` relation; nothing is
+read from the identifiers (ADR 0003). It deletes rather than truncates, so the function reads the
+old units until the commit.
 `UnitReconciliation` compares the counts, finds what cannot be loaded, and fails the rehearsal
 when the two directions disagree (ADR 0004). Cristin's database holds the hierarchy once, so both
 directions are extracted from the same columns, and the comparison guards the extract and the
 transfer, not the source (`extract/units/README.md`). The tests run against PostgreSQL in Docker.
 
-The files are `unit.csv`, `unit_name.csv` and `unit_part.csv`: UTF-8, comma-separated, a header
-row naming the table's columns in order, an empty field where a value is missing, and double
-quotes around a field that needs them. `./gradlew :migration:stageUnits`, with the connection
-variables below and `MIGRATION_EXTRACT` naming the directory that holds the files, replaces what
-is staged with their rows, in one transaction. Give the directory by its absolute path: the task
-runs in `migration/`.
+The files are `unit.csv`, `unit_name.csv`, `unit_part.csv` and `unit_replacement.csv`: UTF-8,
+comma-separated, a header row naming the table's columns in order, an empty field where a value is
+missing, and double quotes around a field that needs them. `./gradlew :migration:stageUnits`, with
+the connection variables below and `MIGRATION_EXTRACT` naming the directory that holds the files,
+replaces what is staged with their rows, in one transaction. Give the directory by its absolute
+path: the task runs in `migration/`.
 
 `./gradlew :migration:loadUnits`, with `MIGRATION_URL`, `MIGRATION_USER` and
 `MIGRATION_PASSWORD` set in the environment, runs one rehearsal step: print the reconciliation of
