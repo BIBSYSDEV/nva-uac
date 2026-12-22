@@ -130,7 +130,7 @@ nva-uac/
   app-server/                    Quarkus app: adapter-http + HTTP server, Jib image, health, metrics
   migration/                     Cristin database -> nva-uac: SQL, reconciliation and fitness reports
   ontology/                      Turtle ontology and Jena round-trip tests; never on a runtime classpath
-  acceptance-tests/              BDD through HTTP; Dev Services PostgreSQL locally, a base URL when deployed
+  component-tests/               scenarios through HTTP against Dev Services PostgreSQL; in the build only
   architecture-tests/            the rules below as ArchUnit tests over the class files of every module
   template.yaml                  SAM application: REST API, Lambda, the migration projects; the root, as the pipeline expects
   infrastructure/                the data tier: Aurora, RDS Proxy, security groups; network stack if D14 needs it
@@ -286,15 +286,19 @@ an S3-compatible object store and an OIDC issuer.
 `quarkus dev` with Dev Services: a community PostgreSQL of the same major version as Aurora and
 a Keycloak issuer start automatically, so the scope logic runs locally with a real token and the
 schema runs on a plain database (D15). No docker compose, no AWS account. A container runtime
-is required. The same local database serves the acceptance and persistence tests in CI.
+is required. The same local database serves the component and persistence tests in CI.
 
 ## 8. Testing and quality gates
 
-- **Acceptance tests first.** Every use case starts with a failing BDD test written through the
-  HTTP adapter with `@QuarkusTest` and RestAssured against Dev Services PostgreSQL. Unhappy
-  paths first: unknown id, invalid identifier, missing scope, duplicate NIN, stale patch,
-  reserved person for a public caller. The same suite runs against a base URL and a real token
-  when pointed at a deployed stack.
+- **Component tests first.** Every use case starts with a failing scenario in `component-tests`,
+  written through the HTTP adapter with `@QuarkusTest` and RestAssured against Dev Services
+  PostgreSQL. Unhappy paths first: unknown id, invalid identifier, missing scope, duplicate NIN,
+  stale patch, reserved person for a public caller. They test one service through its own API
+  and run in the build only.
+- **Acceptance tests** are the tests of a deployed environment. They live in
+  nva-api-integration-test and run in e2e: its tests of the Cristin API move to nva-uac phase by
+  phase, until nva-uac has taken over everything they cover (NP-52658 for organisations). How a
+  deployment on EKS is tested (sections 7.2 and 12) is decided when Phase 10 starts.
 - Given/When/Then as blank-line-separated blocks, `shouldXxx` names, JUnit 5 and AssertJ.
 - Core use cases also have fast, plain JUnit tests through the driving ports with in-memory
   driven ports.
@@ -332,8 +336,9 @@ measures against.
 2. **Rehearsal.** Run the full migration into a test target as often as needed. Every run
    produces a reconciliation report and a fitness report (section 8). The first rehearsal feeds
    Phase 0.
-3. **Gate.** The final run is approved when the acceptance suite is green against migrated data,
-   the fitness budgets hold, and two consecutive rehearsals reconcile clean.
+3. **Gate.** The final run is approved when the acceptance tests in nva-api-integration-test are
+   green against nva-uac in e2e with migrated data, the fitness budgets hold, and two consecutive
+   rehearsals reconcile clean.
 4. **Cut-over weekend.** A runbook with a go/no-go point: freeze Cristin writes, run the
    migration, reconcile, switch the NVA stacks' configuration from Cristin to nva-uac, smoke test
    through the NVA APIs, unfreeze. During the freeze the NVA person and project write paths
@@ -345,7 +350,7 @@ measures against.
 
 ## 10. Delivery in vertical slices
 
-Each slice ends with: acceptance tests green, 100 % coverage, OpenAPI updated and linted,
+Each slice ends with: component tests green, 100 % coverage, OpenAPI updated and linted,
 deployed to dev through SAM, and the consuming NVA client switched in dev and test against
 migrated data, behind configuration. Production switches once, in Phase 9.
 
@@ -392,7 +397,9 @@ Phase 2 before Phase 4 is deliberate: the identity-service contract is four requ
 
 ## 12. Definition of done for the whole project
 
-- Every capability in section 3 has acceptance tests, including the negative paths.
+- Every capability in section 3 has component tests, including the negative paths.
+- The acceptance tests in nva-api-integration-test pass against nva-uac in e2e for everything
+  they covered of the Cristin API.
 - The migration has been rehearsed to a clean reconciliation, run once in the cut-over window,
   and the rollback window has passed. Cristin is closed.
 - `nva-cristin-service` and `nva-identity-service` run against nva-uac in production with the
@@ -413,7 +420,7 @@ increments, not from large drops.
   vendored rulesets are excluded. Where a change cannot be split (a Flyway migration, a SAM
   template section), the pull request says so in its description and stays alone in its layer.
 - **Every pull request carries its tests.** Test-first still holds inside a pull request: the
-  failing acceptance or unit test and the code that satisfies it ship together, because the
+  failing component or unit test and the code that satisfies it ship together, because the
   coverage gate would otherwise fail on the intermediate commit. Split by capability, never by
   separating tests from production code.
 - **One pull request, one intent.** The description follows a fixed template: _Intent_ (the
@@ -488,7 +495,7 @@ Each slice in section 10 repeats the same shape, so reviewers always know where 
    with in-memory driven ports, unhappy paths first.
 2. **Persistence** pull requests: migration alone, then repository with Testcontainers tests.
 3. **HTTP** pull requests: one resource or one group of closely related routes per pull request,
-   OpenAPI and acceptance tests included.
+   OpenAPI and component tests included.
 4. **Infrastructure and pipeline** pull requests, if the slice needs any, deployed to a branch
    stack before review.
 5. **Migration** pull request for the slice's entity types, with its reconciliation tests.
@@ -499,10 +506,12 @@ Each slice in section 10 repeats the same shape, so reviewers always know where 
 ### 13.4 Phase 1: organisation
 
 Phase 1 ends when the organisation module of nva-cristin-service reads from nva-uac in dev and
-test. The aim is that nobody else has to change: the other services read organisations through
-that module, or from what nva-publication-api copies into the expanded publication, so the answer
-of nva-cristin-service keeps its form. nva-identity-service is the exception. At login it reads
-the institution and the unit of each affiliation from Cristin itself, and does so until Phase 2.
+test, and the organisation tests in nva-api-integration-test are green against nva-uac in e2e
+(decided 16 December 2026). The aim is that nobody else has to change: the other services read
+organisations through that module, or from what nva-publication-api copies into the expanded
+publication, so the answer of nva-cristin-service keeps its form. nva-identity-service is the
+exception. At login it reads the institution and the unit of each affiliation from Cristin
+itself, and does so until Phase 2.
 
 What that answer holds and nva-uac does not yet serve:
 
@@ -524,9 +533,12 @@ The country, `active` and `replacedBy` come together, since all three change the
 | 5   | The institution of a unit, and the Norwegian units for `units-norway.json`               | NP-52625, NP-52626 | 2, 3    |
 | 6   | nva-cristin-service reads from nva-uac behind a switch: get, search, `units-norway.json` | NP-52627, NP-52202 | 3, 4, 5 |
 | 7   | Test: rollout, units loaded, the switch turned on                                        | NP-52588           | 6       |
+| 8   | e2e: rollout, units loaded                                                               | NP-52616           | none    |
+| 9   | The organisation tests in nva-api-integration-test move from Cristin to nva-uac          | NP-52658, NP-52538 | 2-5, 8  |
 
 Slice 3 and the chain of slices 1, 2 and 4 can run side by side. Slice 5 waits for 2 and 3.
-Slice 6 starts against the lookup that exists and grows with the others.
+Slice 6 starts against the lookup that exists and grows with the others. Slice 9 needs a read
+client of its own for the tests, not the backend client (NP-52538, decided 17 December 2026).
 
 Decided already: a unit keeps the parent Cristin has, active or not (ADR 0009). For the 44 active
 units in production under a parent that is not active, the chain to the top is one level longer
@@ -536,10 +548,11 @@ data is corrected.
 To decide, each before the slice it belongs to:
 
 - **Units that are moved, merged or gone** (slices 2 and 6, NP-52610). A lookup of a moved or
-  merged unit answers with the requested id, `active: false` and the successor in `replacedBy`,
-  and a unit that is gone from Cristin gets a stub with the successor as its parent. The
-  successors, those of units that no longer exist included, come with the extract in slice 2,
-  and the stub with slice 6.
+  merged unit answers with the requested id, `active: false` and the successor in `replacedBy`.
+  Decided 17 December 2026: for a unit that is gone from Cristin, nva-uac answers with those
+  three and nothing else, or 404 when no successor is found. The successors, those of units that
+  no longer exist included, come with the extract in slice 2. Left for slice 6: the stub
+  nva-cristin-service serves today, with the successor as parent, is made from that answer.
 - **Whether units that are not active are left out of `hasPart`** (slice 6). The Cristin API
   leaves them out; nva-uac serves them with their active state. Left out, those 44 units cannot
   be reached from above until the data is corrected.
