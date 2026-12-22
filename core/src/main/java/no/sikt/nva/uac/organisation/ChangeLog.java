@@ -15,13 +15,13 @@ import no.sikt.nva.uac.organisation.Succession.Successor;
 import no.sikt.nva.uac.organisation.Succession.Unresolved;
 
 /**
- * Rows of Cristin's change log, and which of the identifiers they lead to are active units.
+ * Rows of the change log of units, and which of the identifiers they lead to are active units.
  *
- * <p>A successor is found as the Cristin API finds it today: follow the rows from the identifier,
- * one step at a time, to an identifier that has none. That end is the successor if it is an active
- * unit. A step with more than one target and a chain that comes back on itself have no successor,
- * wherever in the chain they are. Whether the identifier itself is an active unit is for the caller
- * to judge, since an active unit is answered without a successor.
+ * <p>A successor is found by following the rows from the identifier, one step at a time, to an
+ * identifier that has none. That end is the successor if it is an active unit. A step with more
+ * than one target and a chain that comes back on itself have no successor, wherever in the chain
+ * they are. Whether the identifier itself is an active unit is for the caller to judge, since an
+ * active unit is answered without a successor.
  */
 public final class ChangeLog {
 

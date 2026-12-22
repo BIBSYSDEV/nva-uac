@@ -42,7 +42,7 @@ paths:
         its name in every language it is known in, the identifier of its parent unit, the
         country it is in and whether it is active. A unit that is not active names the unit that
         took over, at the end of its chain of changes, when that unit is active. A unit that is
-        gone from Cristin is answered with only its identifier and that successor, and is not
+        gone is answered with only its identifier and that successor, and is not
         found when its chain ends in no active unit: in a unit that is not active, in an
         identifier that is no unit, in a ring, or at a step with more than one target.
       operationId: getOrganisation
@@ -139,8 +139,7 @@ components:
         active:
           type: boolean
           description: >-
-            Whether the unit is active, which is what Cristin calls listed; its end date is not
-            used. A unit that is not active keeps its name and its parent.
+            Whether the unit is active. A unit that is not active keeps its name and its parent.
         replacedBy:
           $ref: "#/components/schemas/UnitIdentifier"
           description: >-
@@ -149,7 +148,7 @@ components:
     FormerUnit:
       type: object
       description: >-
-        A unit that is gone from Cristin, known only from its change log, with the active unit
+        A unit that is gone, known only from the change log of units, with the active unit
         that took over. It has no name, parent or country of its own.
       required:
         - id

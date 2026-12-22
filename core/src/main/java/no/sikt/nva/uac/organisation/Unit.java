@@ -20,7 +20,7 @@ import no.sikt.nva.uac.shared.Labels;
  * @param acronym the short form of the name, never null, empty when there is none
  * @param partOf the identifier of the parent unit, never null, empty for a root
  * @param country the country the unit is in, never null
- * @param active whether the unit is active, which is what Cristin calls listed
+ * @param active whether the unit is active; one that is not keeps its name and its parent
  */
 public record Unit(
     UnitIdentifier identifier,

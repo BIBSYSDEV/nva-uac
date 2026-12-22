@@ -3,8 +3,8 @@ package no.sikt.nva.uac.http.organisation;
 import no.sikt.nva.uac.organisation.FoundUnit.Gone;
 
 /**
- * The JSON representation of a unit that is gone from Cristin: its identifier and the unit that
- * took over. It has no name, parent or country of its own, and is never active.
+ * The JSON representation of a unit that is gone: its identifier and the unit that took over. It
+ * has no name, parent or country of its own, and is never active.
  *
  * @param id the dotted identifier asked for
  * @param active always false
