@@ -2,7 +2,11 @@ package no.sikt.nva.uac.migration.organisation;
 
 import static no.sikt.nva.uac.persistence.jooq.Tables.UNIT;
 import static no.sikt.nva.uac.persistence.jooq.Tables.UNIT_LABEL;
+import static no.sikt.nva.uac.persistence.jooq.Tables.UNIT_REPLACEMENT;
+import static org.jooq.impl.DSL.row;
 
+import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -11,6 +15,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import no.sikt.nva.uac.organisation.Replacement;
 import no.sikt.nva.uac.organisation.Unit;
 import no.sikt.nva.uac.organisation.UnitIdentifier;
 import no.sikt.nva.uac.shared.CountryCode;
@@ -31,9 +36,10 @@ import org.jooq.impl.DSL;
  * for a lock.
  *
  * <p>The load makes the tables equal to what is staged, on purpose, so a shorter extract removes
- * units. A table derived from the units, such as their successors, is rebuilt in the same
- * transaction. Once a table with data of its own refers to a unit (employments, Phase 2), deleting
- * a unit it refers to fails the load, and the load must then keep the units that stay.
+ * units. The change log is replaced in the same transaction; each staged row becomes a {@link
+ * Replacement} first, with its time read in the form {@code 2016-01-18T10:31:07}. Once a table with
+ * data of its own refers to a unit (employments, Phase 2), deleting a unit it refers to fails the
+ * load, and the load must then keep the units that stay.
  *
  * <p>Parents are inserted before their children, in the order the {@code partOf} relation gives and
  * not in any order read from the identifiers (ADR 0003); a parent that is not staged, or a cycle of
@@ -51,6 +57,8 @@ public final class UnitLoader {
   public static final String UNIT_WITHOUT_COUNTRY = "A staged unit has no country";
   public static final String UNIT_WITHOUT_ACTIVE_STATE =
       "A staged unit is not marked true or false for active";
+  public static final String REPLACEMENT_WITHOUT_TIME =
+      "A staged replacement has no time of the form 2016-01-18T10:31:07";
 
   /** The staged values the load takes for whether a unit is active, and what each means. */
   static final Map<String, Boolean> ACTIVE_STATES = Map.of("true", true, "false", false);
@@ -66,10 +74,11 @@ public final class UnitLoader {
    *
    * @return the number of units loaded
    * @throws IllegalStateException if nothing is staged, a staged unit has no name, no country or no
-   *     active state, a staged parent is not staged itself, or the staged parents form a cycle
+   *     active state, a staged parent is not staged itself, the staged parents form a cycle, or a
+   *     staged replacement has no time in the required form
    * @throws no.sikt.nva.uac.shared.InvalidIdentifierException if a staged identifier is malformed
-   * @throws no.sikt.nva.uac.shared.InvalidValueException if a staged unit or name breaks an
-   *     invariant
+   * @throws no.sikt.nva.uac.shared.InvalidValueException if a staged unit, name or replacement
+   *     breaks an invariant
    */
   public int load() {
     return sql.transactionResult(this::loadWithin);
@@ -82,9 +91,12 @@ public final class UnitLoader {
     if (units.isEmpty()) {
       throw new IllegalStateException(NOTHING_STAGED);
     }
-    // The names go with their units (ON DELETE CASCADE)
+    var replacements = stagedReplacements(inTransaction);
+    // The names go with their units (ON DELETE CASCADE); the change log refers to no unit
     inTransaction.deleteFrom(UNIT).execute();
+    inTransaction.deleteFrom(UNIT_REPLACEMENT).execute();
     units.forEach(unit -> insert(inTransaction, unit));
+    insert(inTransaction, replacements);
     return units.size();
   }
 
@@ -142,6 +154,28 @@ public final class UnitLoader {
         .orElseThrow(() -> failure(UNIT_WITHOUT_COUNTRY, identifier));
   }
 
+  private static List<Replacement> stagedReplacements(DSLContext sql) {
+    return sql.select(StagedUnits.IDENTIFIER, StagedUnits.REPLACED_BY, StagedUnits.REPLACED_AT)
+        .from(StagedUnits.UNIT_REPLACEMENT)
+        .fetch(row -> {
+          var identifier = UnitIdentifier.parse(row.value1());
+          return new Replacement(
+              identifier,
+              UnitIdentifier.parse(row.value2()),
+              timeIn(row.value3())
+                  .orElseThrow(() -> failure(REPLACEMENT_WITHOUT_TIME, identifier)));
+        });
+  }
+
+  /** The time a staged replacement holds, or empty when it holds none of the required form. */
+  static Optional<LocalDateTime> timeIn(String staged) {
+    try {
+      return Optional.ofNullable(staged).map(LocalDateTime::parse);
+    } catch (DateTimeParseException unreadable) {
+      return Optional.empty();
+    }
+  }
+
   private static boolean stagedActiveState(String state, UnitIdentifier identifier) {
     return Optional.ofNullable(state)
         .map(ACTIVE_STATES::get)
@@ -168,6 +202,25 @@ public final class UnitLoader {
 
   private static IllegalStateException failure(String reason, UnitIdentifier identifier) {
     return new IllegalStateException("%s: %s".formatted(reason, identifier));
+  }
+
+  private static void insert(DSLContext sql, List<Replacement> replacements) {
+    if (!replacements.isEmpty()) {
+      sql.insertInto(
+              UNIT_REPLACEMENT,
+              UNIT_REPLACEMENT.IDENTIFIER,
+              UNIT_REPLACEMENT.REPLACED_BY,
+              UNIT_REPLACEMENT.REPLACED_AT)
+          .valuesOfRows(
+              replacements.stream()
+                  .map(replacement ->
+                      row(
+                          replacement.identifier().toString(),
+                          replacement.replacedBy().toString(),
+                          replacement.replacedAt()))
+                  .toList())
+          .execute();
+    }
   }
 
   private static void insert(DSLContext sql, Unit unit) {
