@@ -18,7 +18,7 @@ import no.sikt.nva.uac.shared.LanguageTag;
  * @param acronym the acronym, absent when the unit has none
  * @param partOf the dotted identifier of the parent, absent for a root
  * @param country the code of the country the unit is in
- * @param active whether the unit is active, which is what Cristin calls listed
+ * @param active whether the unit is active; one that is not keeps its name and its parent
  * @param replacedBy the dotted identifier of the active unit its chain of changes ends in, absent
  *     for an active unit and for one whose chain ends in no active unit
  */

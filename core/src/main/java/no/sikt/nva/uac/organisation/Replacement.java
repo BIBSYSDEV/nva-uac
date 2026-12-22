@@ -6,9 +6,9 @@ import java.util.stream.Stream;
 import no.sikt.nva.uac.shared.InvalidValueException;
 
 /**
- * A row of Cristin's change log: a unit was replaced by another, at a time in Cristin's local time
- * without a zone. Neither identifier need be a unit nva-uac holds: the first may be gone, and the
- * second may never have been one.
+ * A row of the change log of units: a unit was replaced by another, at a local time without a zone.
+ * Neither identifier need be a unit nva-uac holds: the first may be gone, and the second may never
+ * have been one.
  *
  * @param identifier the identifier of the unit that was replaced, never null
  * @param replacedBy the identifier of the unit that took over, never null and never the first
