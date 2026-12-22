@@ -23,6 +23,7 @@ class PostgresUnitRepositoryTest {
   private static final String UIO = "185.0.0.0";
   private static final String FACULTY = "185.15.0.0";
   private static final String DEPARTMENT = "185.15.2.0";
+  private static final String CLOSED_FACULTY = "185.29.0.0";
   private static final String UNKNOWN = "185.99.0.0";
   private static final LanguageTag ENGLISH = new LanguageTag("en");
   private static final LanguageTag NORWEGIAN_BOKMAAL = new LanguageTag("nb");
@@ -52,6 +53,7 @@ class PostgresUnitRepositoryTest {
     rows.unit(FACULTY, UIO);
     rows.label(FACULTY, "nb", "Det matematisk-naturvitenskapelige fakultet");
     rows.unit(DEPARTMENT, FACULTY);
+    rows.inactiveUnit(CLOSED_FACULTY, UIO);
   }
 
   @Test
@@ -88,6 +90,20 @@ class PostgresUnitRepositoryTest {
     var found = repository.find(UnitIdentifier.parse(UIO));
 
     assertThat(found.map(Unit::country)).contains(new CountryCode("NO"));
+  }
+
+  @Test
+  void shouldReturnAUnitThatIsActive() {
+    var found = repository.find(UnitIdentifier.parse(FACULTY));
+
+    assertThat(found.map(Unit::active)).contains(true);
+  }
+
+  @Test
+  void shouldReturnAUnitThatIsNotActive() {
+    var found = repository.find(UnitIdentifier.parse(CLOSED_FACULTY));
+
+    assertThat(found.map(Unit::active)).contains(false);
   }
 
   @Test

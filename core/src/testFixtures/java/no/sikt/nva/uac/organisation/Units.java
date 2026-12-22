@@ -7,11 +7,12 @@ import no.sikt.nva.uac.shared.Labels;
 import no.sikt.nva.uac.shared.LanguageTag;
 import no.sikt.nva.uac.shared.LanguageTaggedText;
 
-/** Test data: well-formed units in Norway, named in Norwegian Bokmål. */
+/** Test data: well-formed, active units in Norway, named in Norwegian Bokmål. */
 public final class Units {
 
   private static final LanguageTag NORWEGIAN_BOKMAAL = new LanguageTag("nb");
   private static final CountryCode NORWAY = new CountryCode("NO");
+  private static final boolean ACTIVE = true;
 
   private Units() {
     // NO-OP
@@ -24,7 +25,8 @@ public final class Units {
         named(name),
         Optional.empty(),
         Optional.empty(),
-        NORWAY);
+        NORWAY,
+        ACTIVE);
   }
 
   /** A unit with the given dotted identifier and name, directly under the given parent. */
@@ -34,7 +36,8 @@ public final class Units {
         named(name),
         Optional.empty(),
         Optional.of(parent.identifier()),
-        NORWAY);
+        NORWAY,
+        ACTIVE);
   }
 
   private static Labels named(String name) {

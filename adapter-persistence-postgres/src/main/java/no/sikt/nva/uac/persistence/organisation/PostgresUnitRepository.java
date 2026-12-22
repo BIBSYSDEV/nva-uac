@@ -16,7 +16,7 @@ import no.sikt.nva.uac.shared.LanguageTag;
 import no.sikt.nva.uac.shared.LanguageTaggedText;
 import org.jooq.DSLContext;
 import org.jooq.Record2;
-import org.jooq.Record5;
+import org.jooq.Record6;
 import org.jooq.Result;
 
 /**
@@ -38,6 +38,7 @@ public final class PostgresUnitRepository implements UnitRepository {
             UNIT.ACRONYM,
             UNIT.PARENT_IDENTIFIER,
             UNIT.COUNTRY,
+            UNIT.ACTIVE,
             multiset(
                 select(UNIT_LABEL.LANGUAGE, UNIT_LABEL.TEXT)
                     .from(UNIT_LABEL)
@@ -48,13 +49,14 @@ public final class PostgresUnitRepository implements UnitRepository {
   }
 
   private static Unit toUnit(
-      Record5<String, String, String, String, Result<Record2<String, String>>> row) {
+      Record6<String, String, String, String, Boolean, Result<Record2<String, String>>> row) {
     return new Unit(
         UnitIdentifier.parse(row.value1()),
-        toLabels(row.value5()),
+        toLabels(row.value6()),
         Optional.ofNullable(row.value2()),
         Optional.ofNullable(row.value3()).map(UnitIdentifier::parse),
-        new CountryCode(row.value4()));
+        new CountryCode(row.value4()),
+        row.value5());
   }
 
   private static Labels toLabels(Result<Record2<String, String>> labels) {
