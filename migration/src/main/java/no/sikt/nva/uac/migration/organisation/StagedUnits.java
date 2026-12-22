@@ -25,6 +25,7 @@ public final class StagedUnits {
   public static final Table<?> UNIT = table(name(SCHEMA, "unit"));
   public static final Table<?> UNIT_NAME = table(name(SCHEMA, "unit_name"));
   public static final Table<?> UNIT_PART = table(name(SCHEMA, UNIT_PART_TABLE));
+  public static final Table<?> UNIT_REPLACEMENT = table(name(SCHEMA, "unit_replacement"));
   public static final Field<String> IDENTIFIER = field(name("identifier"), String.class);
   public static final Field<String> PARENT_IDENTIFIER =
       field(name("parent_identifier"), String.class);
@@ -33,6 +34,8 @@ public final class StagedUnits {
   public static final Field<String> ACTIVE = field(name("active"), String.class);
   public static final Field<String> LANGUAGE = field(name("language"), String.class);
   public static final Field<String> TEXT = field(name("text"), String.class);
+  public static final Field<String> REPLACED_BY = field(name("replaced_by"), String.class);
+  public static final Field<String> REPLACED_AT = field(name("replaced_at"), String.class);
   public static final Field<String> LISTED_PARENT =
       field(name(SCHEMA, UNIT_PART_TABLE, "parent_identifier"), String.class);
   public static final Field<String> LISTED_CHILD =
