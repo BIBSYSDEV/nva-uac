@@ -11,11 +11,12 @@ import java.util.Optional;
 public interface FindUnit {
 
   /**
-   * Finds the unit with the given identifier.
+   * Finds the unit with the given identifier, with its successor when it is not active, or the
+   * successor of a unit that is gone from Cristin.
    *
    * @param identifier the identifier, never null
-   * @return the unit, or empty when no unit has that identifier
+   * @return what was found, or empty when no unit has that identifier and no successor is found
    * @throws NullPointerException if {@code identifier} is null
    */
-  Optional<Unit> byIdentifier(UnitIdentifier identifier);
+  Optional<FoundUnit> byIdentifier(UnitIdentifier identifier);
 }

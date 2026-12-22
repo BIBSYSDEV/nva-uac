@@ -13,4 +13,5 @@ package to `Core`, or the core rules fail on its framework imports.
 Core is everything under `no.sikt.nva.uac` outside the adapter and application packages. A
 driven port is a core interface that nothing in core implements. An implementation is any class
 that implements a core interface, a use case in core or an adapter class, and only the assembly
-names one outside its own top-level package.
+names one outside its own top-level package. A type declared inside the interface it implements,
+such as `FoundUnit.Held`, is a case of that interface and not an implementation.
