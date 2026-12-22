@@ -3,56 +3,41 @@ package no.sikt.nva.uac.organisation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.util.Optional;
-import no.sikt.nva.uac.organisation.Succession.Outcome;
+import no.sikt.nva.uac.organisation.Succession.Reason;
+import no.sikt.nva.uac.organisation.Succession.Successor;
+import no.sikt.nva.uac.organisation.Succession.Unresolved;
 import no.sikt.nva.uac.shared.InvalidValueException;
 import org.junit.jupiter.api.Test;
 
 class SuccessionTest {
 
-  private static final UnitIdentifier SUCCESSOR = UnitIdentifier.parse("209.3.2.0");
+  private static final UnitIdentifier END_OF_CHAIN = UnitIdentifier.parse("209.3.2.0");
 
   @Test
-  void shouldGiveTheSuccessorThatWasFound() {
-    var succession = Succession.found(SUCCESSOR);
+  void shouldNameTheSuccessor() {
+    var succession = new Successor(END_OF_CHAIN);
 
-    assertThat(succession.successor()).contains(SUCCESSOR);
+    assertThat(succession.identifier()).isEqualTo(END_OF_CHAIN);
   }
 
   @Test
-  void shouldGiveNoSuccessorWhenNoneWasFound() {
-    var succession = Succession.none(Outcome.RING);
+  void shouldTellWhyThereIsNoSuccessor() {
+    var succession = new Unresolved(Reason.RING);
 
-    assertThat(succession.successor()).isEmpty();
+    assertThat(succession.reason()).isEqualTo(Reason.RING);
   }
 
   @Test
-  void shouldRejectASuccessorWithAnOutcomeOfNone() {
-    var successor = Optional.of(SUCCESSOR);
+  void shouldRejectASuccessorWithoutAnIdentifier() {
+    UnitIdentifier missing = null;
 
-    assertThatThrownBy(() -> new Succession(Outcome.RING, successor))
-        .isInstanceOf(InvalidValueException.class);
+    assertThatThrownBy(() -> new Successor(missing)).isInstanceOf(InvalidValueException.class);
   }
 
   @Test
-  void shouldRejectTheOutcomeOfASuccessorWithoutOne() {
-    assertThatThrownBy(() -> new Succession(Outcome.SUCCESSOR, Optional.empty()))
-        .isInstanceOf(InvalidValueException.class);
-  }
+  void shouldRejectAMissingSuccessorWithoutAReason() {
+    Reason missing = null;
 
-  @Test
-  void shouldRejectAMissingOutcome() {
-    Outcome missing = null;
-
-    assertThatThrownBy(() -> new Succession(missing, Optional.empty()))
-        .isInstanceOf(InvalidValueException.class);
-  }
-
-  @Test
-  void shouldRejectAMissingSuccessorContainer() {
-    Optional<UnitIdentifier> missing = null;
-
-    assertThatThrownBy(() -> new Succession(Outcome.RING, missing))
-        .isInstanceOf(InvalidValueException.class);
+    assertThatThrownBy(() -> new Unresolved(missing)).isInstanceOf(InvalidValueException.class);
   }
 }
