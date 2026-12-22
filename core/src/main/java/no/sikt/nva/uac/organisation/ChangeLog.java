@@ -10,7 +10,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import no.sikt.nva.uac.organisation.Succession.Outcome;
+import no.sikt.nva.uac.organisation.Succession.Reason;
+import no.sikt.nva.uac.organisation.Succession.Successor;
+import no.sikt.nva.uac.organisation.Succession.Unresolved;
 
 /**
  * Rows of Cristin's change log, and which of the identifiers they lead to are active units.
@@ -61,20 +63,21 @@ public final class ChangeLog {
       passed.add(current);
       current = next.getFirst();
       if (passed.contains(current)) {
-        return Succession.none(Outcome.RING);
+        return new Unresolved(Reason.RING);
       }
       next = targetsOf(current);
     }
     if (!next.isEmpty()) {
-      return Succession.none(Outcome.SEVERAL_TARGETS);
+      return new Unresolved(Reason.SEVERAL_TARGETS);
     }
-    return current.equals(identifier) ? Succession.none(Outcome.NOT_REPLACED) : endingIn(current);
+    return current.equals(identifier) ? new Unresolved(Reason.NOT_REPLACED) : endingIn(current);
   }
 
   private Succession endingIn(UnitIdentifier end) {
     return Optional.ofNullable(activeByUnit.get(end))
-        .map(active -> active ? Succession.found(end) : Succession.none(Outcome.END_NOT_ACTIVE))
-        .orElseGet(() -> Succession.none(Outcome.END_UNKNOWN));
+        .<Succession>map(
+            active -> active ? new Successor(end) : new Unresolved(Reason.END_NOT_ACTIVE))
+        .orElseGet(() -> new Unresolved(Reason.END_UNKNOWN));
   }
 
   private List<UnitIdentifier> targetsOf(UnitIdentifier identifier) {

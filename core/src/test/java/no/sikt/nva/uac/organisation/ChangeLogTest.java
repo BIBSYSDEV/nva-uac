@@ -7,7 +7,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.stream.Stream;
-import no.sikt.nva.uac.organisation.Succession.Outcome;
+import no.sikt.nva.uac.organisation.Succession.Reason;
+import no.sikt.nva.uac.organisation.Succession.Successor;
+import no.sikt.nva.uac.organisation.Succession.Unresolved;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -25,7 +27,7 @@ class ChangeLogTest {
   void shouldFindTheSuccessorOfAUnitThatIsGone() {
     var log = log(Map.of(ITS_SUCCESSOR, true), GONE_UNIT + ">" + ITS_SUCCESSOR);
 
-    assertThat(log.successionOf(unit(GONE_UNIT))).isEqualTo(Succession.found(unit(ITS_SUCCESSOR)));
+    assertThat(log.successionOf(unit(GONE_UNIT))).isEqualTo(new Successor(unit(ITS_SUCCESSOR)));
   }
 
   @Test
@@ -36,8 +38,7 @@ class ChangeLogTest {
             "5836.0.0.0>1900.10.0.0",
             "1900.10.0.0>1900.0.0.0");
 
-    assertThat(log.successionOf(unit("5836.0.0.0")))
-        .isEqualTo(Succession.found(unit("1900.0.0.0")));
+    assertThat(log.successionOf(unit("5836.0.0.0"))).isEqualTo(new Successor(unit("1900.0.0.0")));
   }
 
   @Test
@@ -46,16 +47,14 @@ class ChangeLogTest {
     var log =
         log(Map.of(ITS_SUCCESSOR, true), "209.3.4.0>" + GONE_UNIT, GONE_UNIT + ">" + ITS_SUCCESSOR);
 
-    assertThat(log.successionOf(unit("209.3.4.0")))
-        .isEqualTo(Succession.found(unit(ITS_SUCCESSOR)));
+    assertThat(log.successionOf(unit("209.3.4.0"))).isEqualTo(new Successor(unit(ITS_SUCCESSOR)));
   }
 
   @Test
   void shouldFindNoSuccessorForAnIdentifierWithoutRows() {
     var log = log(Map.of(ITS_SUCCESSOR, true), GONE_UNIT + ">" + ITS_SUCCESSOR);
 
-    assertThat(log.successionOf(unit("185.29.0.0")))
-        .isEqualTo(Succession.none(Outcome.NOT_REPLACED));
+    assertThat(log.successionOf(unit("185.29.0.0"))).isEqualTo(new Unresolved(Reason.NOT_REPLACED));
   }
 
   @Test
@@ -67,7 +66,7 @@ class ChangeLogTest {
             SPLIT_UNIT + ">184.11.0.0");
 
     assertThat(log.successionOf(unit(SPLIT_UNIT)))
-        .isEqualTo(Succession.none(Outcome.SEVERAL_TARGETS));
+        .isEqualTo(new Unresolved(Reason.SEVERAL_TARGETS));
   }
 
   @Test
@@ -80,14 +79,14 @@ class ChangeLogTest {
             SPLIT_UNIT + ">184.11.0.0");
 
     assertThat(log.successionOf(unit("184.11.70.1")))
-        .isEqualTo(Succession.none(Outcome.SEVERAL_TARGETS));
+        .isEqualTo(new Unresolved(Reason.SEVERAL_TARGETS));
   }
 
   @Test
   void shouldFindNoSuccessorInARing() {
     var log = log(Map.of(), "2057.96.0.0>7600.0.0.0", "7600.0.0.0>2057.96.0.0");
 
-    assertThat(log.successionOf(unit("2057.96.0.0"))).isEqualTo(Succession.none(Outcome.RING));
+    assertThat(log.successionOf(unit("2057.96.0.0"))).isEqualTo(new Unresolved(Reason.RING));
   }
 
   @Test
@@ -100,7 +99,7 @@ class ChangeLogTest {
             "194.14.31.35>194.14.34.0",
             "194.14.34.0>194.14.31.35");
 
-    assertThat(log.successionOf(unit("194.14.30.0"))).isEqualTo(Succession.none(Outcome.RING));
+    assertThat(log.successionOf(unit("194.14.30.0"))).isEqualTo(new Unresolved(Reason.RING));
   }
 
   @Test
@@ -109,14 +108,14 @@ class ChangeLogTest {
     var log = log(Map.of("1615.10.0.0", false), "1615.10.10.0>1615.10.0.0");
 
     assertThat(log.successionOf(unit("1615.10.10.0")))
-        .isEqualTo(Succession.none(Outcome.END_NOT_ACTIVE));
+        .isEqualTo(new Unresolved(Reason.END_NOT_ACTIVE));
   }
 
   @Test
   void shouldFindNoSuccessorWhenTheChainEndsInAnIdentifierThatIsNoUnit() {
     var log = log(Map.of(), "305.0.0.0>2057.91.0.0");
 
-    assertThat(log.successionOf(unit("305.0.0.0"))).isEqualTo(Succession.none(Outcome.END_UNKNOWN));
+    assertThat(log.successionOf(unit("305.0.0.0"))).isEqualTo(new Unresolved(Reason.END_UNKNOWN));
   }
 
   @Test
