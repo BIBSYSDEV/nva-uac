@@ -548,10 +548,11 @@ data is corrected.
 To decide, each before the slice it belongs to:
 
 - **Units that are moved, merged or gone** (slices 2 and 6, NP-52610). A lookup of a moved or
-  merged unit answers with the requested id, `active: false` and the successor in `replacedBy`,
-  and a unit that is gone from Cristin gets a stub with the successor as its parent. The
-  successors, those of units that no longer exist included, come with the extract in slice 2,
-  and the stub with slice 6.
+  merged unit answers with the requested id, `active: false` and the successor in `replacedBy`.
+  Decided 17 December 2026: for a unit that is gone from Cristin, nva-uac answers with those
+  three and nothing else, or 404 when no successor is found. The successors, those of units that
+  no longer exist included, come with the extract in slice 2. Left for slice 6: the stub
+  nva-cristin-service serves today, with the successor as parent, is made from that answer.
 - **Whether units that are not active are left out of `hasPart`** (slice 6). The Cristin API
   leaves them out; nva-uac serves them with their active state. Left out, those 44 units cannot
   be reached from above until the data is corrected.
