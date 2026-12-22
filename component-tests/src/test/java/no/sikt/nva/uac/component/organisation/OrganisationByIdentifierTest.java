@@ -23,6 +23,7 @@ class OrganisationByIdentifierTest {
   private static final String UIO = "185.0.0.0";
   private static final String UIO_ACRONYM = "UiO";
   private static final String FACULTY = "185.15.0.0";
+  private static final String CLOSED_FACULTY = "185.29.0.0";
   private static final String UNKNOWN = "185.99.0.0";
   private static final String MALFORMED = "185.15";
   // Written out as the contract names it, so a changed constant in the adapter fails here
@@ -57,7 +58,26 @@ class OrganisationByIdentifierTest {
                 "id", FACULTY,
                 "name", Map.of("en", "Faculty of Mathematics and Natural Sciences"),
                 "partOf", UIO,
-                "country", NORWAY));
+                "country", NORWAY,
+                "active", true));
+  }
+
+  @Test
+  void shouldAnswerAUnitThatIsNotActive() {
+    units.institution(UIO, UIO_ACRONYM);
+    units.inactiveUnit(CLOSED_FACULTY, UIO);
+    units.label(CLOSED_FACULTY, "nb", "Et fakultet som er lagt ned");
+
+    var response = given().auth().oauth2(READER).when().get(ORGANISATION, CLOSED_FACULTY);
+
+    assertThat(response.jsonPath().getMap(WHOLE_BODY))
+        .isEqualTo(
+            Map.of(
+                "id", CLOSED_FACULTY,
+                "name", Map.of("nb", "Et fakultet som er lagt ned"),
+                "partOf", UIO,
+                "country", NORWAY,
+                "active", false));
   }
 
   @Test
@@ -73,7 +93,8 @@ class OrganisationByIdentifierTest {
                 "id", UIO,
                 "name", Map.of("nb", "Universitetet i Oslo"),
                 "acronym", UIO_ACRONYM,
-                "country", NORWAY));
+                "country", NORWAY,
+                "active", true));
   }
 
   @Test
